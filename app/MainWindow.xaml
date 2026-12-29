@@ -1,0 +1,1565 @@
+<Window x:Class="LiveDeck.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:local="clr-namespace:LiveDeck"
+        Title="LiveDeck v4.0.0 主播快捷调音台 · 外界文化传媒制作"
+        Icon="pack://application:,,,/Assets/app.ico"
+        Width="1320"
+        Height="880"
+        MinWidth="1320"
+        MinHeight="880"
+        WindowStyle="None"
+        AllowsTransparency="False"
+        Background="#E8ECF1"
+        Foreground="#1E293B"
+        FontFamily="Microsoft YaHei UI, Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        RenderOptions.ClearTypeHint="Enabled"
+        SnapsToDevicePixels="True"
+        UseLayoutRounding="True"
+        WindowStartupLocation="CenterScreen"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing"
+        Deactivated="Window_Deactivated"
+        SizeChanged="Window_SizeChanged"
+        StateChanged="Window_StateChanged"
+        LocationChanged="Window_LocationChanged"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        PreviewMouseDown="Window_PreviewMouseDown">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="56"
+                            ResizeBorderThickness="6"
+                            GlassFrameThickness="0"
+                            CornerRadius="0"/>
+    </shell:WindowChrome.WindowChrome>
+
+    <Border x:Name="RootFrameBorder" Background="#E8ECF1" BorderBrush="#C4CDDB" BorderThickness="1">
+        <Grid x:Name="ScaledRootGrid" RenderOptions.ClearTypeHint="Enabled">
+            <Grid.LayoutTransform>
+                <ScaleTransform x:Name="UiScaleTransform" ScaleX="1" ScaleY="1"/>
+            </Grid.LayoutTransform>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56"/>   <!-- Studio Broadcast Titlebar + OLED Big Clock -->
+                <RowDefinition Height="*"/>    <!-- Main 2-Column Light Broadcast Console -->
+                <RowDefinition Height="36"/>   <!-- Footer Bar -->
+            </Grid.RowDefinitions>
+
+            <!-- Studio Titlebar (Mirrors Main 3-Column Grid so OLED Clock Centers Exactly on the 1px Gutter Axis) -->
+            <Border Grid.Row="0" Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="0,0,0,1">
+                <Grid Margin="16,0,16,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="ColTitlebarLeft" Width="612"/>
+                        <ColumnDefinition Width="18"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Logo + Brand + Restrained Industrial Gray Nameplates -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Image Source="pack://application:,,,/Assets/app-icon.png" Width="24" Height="24"
+                               RenderOptions.BitmapScalingMode="HighQuality" Margin="0,0,9,0"/>
+                        <TextBlock Text="LiveDeck" FontSize="15.5" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                        <Border Background="#DCE3EE" BorderBrush="#C4CDDB" BorderThickness="1" CornerRadius="4" Padding="6,1.5" Margin="8,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="主播快捷调音台" FontSize="11" FontWeight="SemiBold" Foreground="#334155"/>
+                        </Border>
+                        <Border Background="#EEFDF4" BorderBrush="#86EFAC" BorderThickness="1" CornerRadius="4" Padding="6,1.5" Margin="6,0,0,0" VerticalAlignment="Center"
+                                ToolTip="当前软件版本：LiveDeck v4.0.0（广播自动报时与节目单版）">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="5" Height="5" Fill="#16A34A" Margin="0,0,4,0" VerticalAlignment="Center"
+                                         UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                <TextBlock Text="v4.0.0" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="Bold" Foreground="#15803D"/>
+                            </StackPanel>
+                        </Border>
+                        <TextBlock Text="· 外界文化传媒制作" FontSize="11.5" Foreground="#475569" Margin="9,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+
+                    <!-- Center Gutter Axis: Slightly Larger OLED Broadcast Clock Straddling the 1px Center Line -->
+                    <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                          Margin="-160,0,-160,0" Panel.ZIndex="2" IsHitTestVisible="True"
+                          shell:WindowChrome.IsHitTestVisibleInChrome="False">
+                        <Border x:Name="BroadcastClockPreAlertGlow" Background="#F59E0B" CornerRadius="9" Opacity="0"
+                                UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#F59E0B" Opacity="0.88"/>
+                            </Border.Effect>
+                        </Border>
+                        <Border Background="#181C24" CornerRadius="9" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="6" ShadowDepth="1.5" Direction="270" Color="#475569" Opacity="0.28"/>
+                            </Border.Effect>
+                        </Border>
+                        <Border x:Name="BroadcastClockFrame" Background="#334155" CornerRadius="9" UseLayoutRounding="False" SnapsToDevicePixels="False"
+                                MinWidth="206" ToolTip="广播级实时系统时钟（精确到秒）；开启整点报时后，整点前 10 秒自动微光倒数提醒">
+                            <Border Background="#1A202C" CornerRadius="8" Margin="1" Padding="14,3">
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                    <TextBlock x:Name="TxtBroadcastClock" Text="00:00:00"
+                                               Style="{StaticResource MonoNumText}"
+                                               FontSize="22" FontWeight="Bold" Foreground="#4ADE80"
+                                               VerticalAlignment="Center"/>
+                                    <Rectangle Width="1" Height="24" Fill="#334155" Margin="10,0" VerticalAlignment="Center"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock x:Name="TxtBroadcastDate" Text="2026-12-25"
+                                                   Style="{StaticResource MonoNumText}" FontSize="11" Foreground="#E2E8F0"
+                                                   HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="TxtBroadcastWeekday" Text="星期五 · 下午"
+                                                   FontSize="10" FontWeight="SemiBold" Foreground="#CBD5E1"
+                                                   HorizontalAlignment="Center"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Border>
+                    </Grid>
+
+                    <!-- Right Column: Real-Time Sample Rate + Recording Archive + Window Caption Controls -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                            <!-- Real-Time Sample-Rate Output Status Pill (balances left logo block around center OLED clock) -->
+                            <Grid Margin="0,0,8,0" VerticalAlignment="Center">
+                                <Border Background="#CBD5E1" CornerRadius="8"
+                                        UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="4" ShadowDepth="1.2" Direction="270" Color="#64748B" Opacity="0.18"/>
+                                    </Border.Effect>
+                                </Border>
+                                <Border x:Name="EngineRatePill" Height="28" CornerRadius="8"
+                                        Background="#F1F5F9" BorderBrush="#CBD5E1" BorderThickness="1"
+                                        Padding="10,0" UseLayoutRounding="False" SnapsToDevicePixels="False"
+                                        ToolTip="当前混音引擎实时输出采样率与运行状态">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                                UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                        <Ellipse x:Name="EngineRateDot" Width="6.5" Height="6.5" Fill="#64748B" Margin="0,0,6,0"
+                                                 VerticalAlignment="Center" UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                        <TextBlock x:Name="TxtEngineRate" Text="48kHz · 已停止" Style="{StaticResource MonoNumText}"
+                                                   FontSize="11" FontWeight="SemiBold" Foreground="#475569" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                            <!-- Unified Split Recording Archive Capsule (Clean Vector Chevron + Styled ContextMenu) -->
+                            <Grid Margin="0,0,8,0" VerticalAlignment="Center">
+                                <Border x:Name="RecCapsuleGlow" Background="#DC2626" CornerRadius="8" Opacity="0"
+                                        UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="8" ShadowDepth="0" Color="#DC2626" Opacity="0.50"/>
+                                    </Border.Effect>
+                                </Border>
+                                <Border x:Name="RecCapsuleShadow" Background="#CBD5E1" CornerRadius="8"
+                                        UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="4" ShadowDepth="1.2" Direction="270" Color="#64748B" Opacity="0.22"/>
+                                    </Border.Effect>
+                                </Border>
+                                <Border x:Name="RecCapsule" Height="28" CornerRadius="8" Background="{StaticResource GrayBevelBg}"
+                                        BorderBrush="#C4CDDB" BorderThickness="1" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch">
+                                    <Button x:Name="BtnRecordArchive" Click="BtnRecordArchive_Click" Cursor="Hand"
+                                            Background="Transparent" BorderThickness="0" Padding="10,0"
+                                            FocusVisualStyle="{x:Null}"
+                                            ToolTip="点击手动启停节目留档录音（录最终混音总线，AAC 96kbps 48kHz .m4a，每小时约 40MB）">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bd" Property="Background" Value="#140F172A"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="bd" Property="Background" Value="#220F172A"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Ellipse x:Name="RecDot" Width="7" Height="7" Fill="#94A3B8" Margin="0,0,6,0"
+                                                     UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                            <TextBlock x:Name="TxtRecordState" Text="录音留档" Style="{StaticResource MonoNumText}"
+                                                       FontSize="11" FontWeight="SemiBold" Foreground="#334155"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Rectangle Width="1" Margin="0,5" Fill="#CBD5E1"/>
+                                    <Button x:Name="BtnRecordMenu" Width="24" Click="BtnRecordMenu_Click" Cursor="Hand"
+                                            Background="Transparent" BorderThickness="0" FocusVisualStyle="{x:Null}"
+                                            ToolTip="录音留档选项（开台自动录音 / 打开录音目录）">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border x:Name="bd" Background="{TemplateBinding Background}">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="bd" Property="Background" Value="#140F172A"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsPressed" Value="True">
+                                                        <Setter TargetName="bd" Property="Background" Value="#220F172A"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <Path x:Name="IconRecMenuArrow" Data="M 0.5,1.2 L 4,4.8 L 7.5,1.2"
+                                              Stroke="#475569" StrokeThickness="1.5"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Width="8" Height="6" Stretch="Uniform"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        <Button.ContextMenu>
+                                            <ContextMenu x:Name="RecordContextMenu">
+                                                <MenuItem x:Name="MiAutoRecordOnStart" Header="开台自动录音" IsCheckable="True"
+                                                          Click="MiAutoRecordOnStart_Click"/>
+                                                <MenuItem Header="打开录音目录 (Recordings)" Click="MiOpenRecordingsFolder_Click"/>
+                                                <Separator/>
+                                                <MenuItem Header="格式：AAC 96kbps · 48kHz 立体声 (.m4a)" IsEnabled="False"/>
+                                            </ContextMenu>
+                                        </Button.ContextMenu>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <!-- Precision Pixel-Aligned 10x10 Vector Window Caption Controls (F3) -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,0">
+                            <Button Style="{StaticResource CaptionButton}" Click="BtnMinimize_Click" ToolTip="最小化">
+                                <Path Data="M 0,5 H 10" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.2" Width="10" Height="10" SnapsToDevicePixels="True"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Button>
+                            <Button x:Name="BtnMaximize" Style="{StaticResource CaptionButton}" Click="BtnMaximize_Click" ToolTip="最大化（全屏铺满工作区）">
+                                <Path x:Name="IconMaximize" Data="M 0.5,0.5 H 9.5 V 9.5 H 0.5 Z"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.15" Width="10" Height="10" SnapsToDevicePixels="True"
+                                      StrokeLineJoin="Miter"/>
+                            </Button>
+                            <Button Style="{StaticResource CaptionCloseButton}" Click="BtnClose_Click" ToolTip="关闭">
+                                <Path Data="M 0.8,0.8 L 9.2,9.2 M 9.2,0.8 L 0.8,9.2"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.2" Width="10" Height="10" SnapsToDevicePixels="True"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Main 2-Column Symmetrical Dual-Card Console with Subtle 1px Center Axis Line -->
+            <Grid Grid.Row="1" Margin="16,11,16,11">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="ColLeftMixer" Width="612"/>
+                    <ColumnDefinition Width="18"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 1px Center Axis Divider Line (aligned mathematically with top OLED clock center) -->
+                <Rectangle Grid.Column="1" Width="1" Fill="#CBD5E1" Opacity="0.85"
+                           HorizontalAlignment="Center" VerticalAlignment="Stretch"
+                           Margin="0,-11,0,-11" IsHitTestVisible="False"/>
+
+                <!-- LEFT COLUMN: Unified Ceramic White Master Card (Matches Right Song Deck Card!) -->
+                <ContentControl Grid.Column="0" Style="{StaticResource StudioCard}" Padding="14,11">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Focusable="False" FocusVisualStyle="{x:Null}">
+                        <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Compact Uniform Dark-Slate 3-Module Signal Flow Tray (Dual Borderless Skirts -> Zero Jaggies!) -->
+                        <Border Grid.Row="0" Background="#BDC8D8" CornerRadius="9" Margin="0,0,0,6"
+                                UseLayoutRounding="False" SnapsToDevicePixels="False">
+                            <Border Background="#DDE4EE" CornerRadius="8" Margin="1,1,1,2" Padding="5,4">
+                                <Grid VerticalAlignment="Center">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="20"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Module 1: Physical Mic (Uniform Brushed Dark Slate) -->
+                                    <Grid x:Name="NodeMic" Grid.Column="0">
+                                        <Border Background="#263040" CornerRadius="7" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                                            <Border.Effect>
+                                                <DropShadowEffect BlurRadius="4" ShadowDepth="1.5" Direction="270" Color="#1E293B" Opacity="0.28"/>
+                                            </Border.Effect>
+                                        </Border>
+                                        <Border Background="#1E293B" CornerRadius="7" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                            <Border CornerRadius="6" Margin="1,1,1,2" Padding="8,3">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#475569" Offset="0.0"/>
+                                                        <GradientStop Color="#334155" Offset="0.55"/>
+                                                        <GradientStop Color="#263040" Offset="1.0"/>
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                                <StackPanel UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="FlowMicLed" Width="5.5" Height="5.5" Fill="#64748B" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                                 UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                                        <Path Data="M 6,1.5 A 2,2 0 0 1 8,3.5 V 6.5 A 2,2 0 0 1 4,6.5 V 3.5 A 2,2 0 0 1 6,1.5 Z M 2.5,6.2 A 3.5,3.5 0 0 0 9.5,6.2 M 6,9.7 V 11.5"
+                                                              Stroke="#CBD5E1" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                              Width="9.5" Height="9.5" Stretch="Uniform" Margin="0,0,3.5,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="物理麦克风" FontSize="9.5" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="FlowMicText" Text="检测中..." FontSize="10.8" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Dynamic Chevron Link 1 -->
+                                    <Path x:Name="FlowArrow1" Grid.Column="1"
+                                          Data="M 1,1 L 4.5,4.5 L 1,8 M 5.5,1 L 9,4.5 L 5.5,8"
+                                          Stroke="#94A3B8" StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Width="8.5" Height="8" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+                                    <!-- Module 2: Music Deck (Uniform Brushed Dark Slate) -->
+                                    <Grid x:Name="NodeMusic" Grid.Column="2">
+                                        <Border Background="#263040" CornerRadius="7" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                                            <Border.Effect>
+                                                <DropShadowEffect BlurRadius="4" ShadowDepth="1.5" Direction="270" Color="#1E293B" Opacity="0.28"/>
+                                            </Border.Effect>
+                                        </Border>
+                                        <Border Background="#1E293B" CornerRadius="7" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                            <Border CornerRadius="6" Margin="1,1,1,2" Padding="8,3">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#475569" Offset="0.0"/>
+                                                        <GradientStop Color="#334155" Offset="0.55"/>
+                                                        <GradientStop Color="#263040" Offset="1.0"/>
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                                <StackPanel UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="FlowMusicLed" Width="5.5" Height="5.5" Fill="#64748B" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                                 UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                                        <Path Data="M 4.5,9.5 V 2.8 L 10.5,1.5 V 8.2 M 4.5,9.5 A 1.5,1.5 0 1 1 3,8 A 1.5,1.5 0 0 1 4.5,9.5 Z M 10.5,8.2 A 1.5,1.5 0 1 1 9,6.7 A 1.5,1.5 0 0 1 10.5,8.2 Z"
+                                                              Stroke="#CBD5E1" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                              Width="9.5" Height="9.5" Stretch="Uniform" Margin="0,0,3.5,0" VerticalAlignment="Center"/>
+                                                        <TextBlock x:Name="FlowMusicHeader" Text="快捷歌单" FontSize="9.5" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="FlowMusicText" Text="待播" FontSize="10.8" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </Border>
+                                    </Grid>
+
+                                    <!-- Dynamic Chevron Link 2 -->
+                                    <Path x:Name="FlowArrow2" Grid.Column="3"
+                                          Data="M 1,1 L 4.5,4.5 L 1,8 M 5.5,1 L 9,4.5 L 5.5,8"
+                                          Stroke="#94A3B8" StrokeThickness="1.7"
+                                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Width="8.5" Height="8" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+
+                                    <!-- Module 3: Virtual Output (Uniform Brushed Dark Slate) -->
+                                    <Grid x:Name="NodeMicOut" Grid.Column="4">
+                                        <Border Background="#263040" CornerRadius="7" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                                            <Border.Effect>
+                                                <DropShadowEffect BlurRadius="4" ShadowDepth="1.5" Direction="270" Color="#1E293B" Opacity="0.28"/>
+                                            </Border.Effect>
+                                        </Border>
+                                        <Border Background="#1E293B" CornerRadius="7" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                            <Border CornerRadius="6" Margin="1,1,1,2" Padding="8,3">
+                                                <Border.Background>
+                                                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                        <GradientStop Color="#475569" Offset="0.0"/>
+                                                        <GradientStop Color="#334155" Offset="0.55"/>
+                                                        <GradientStop Color="#263040" Offset="1.0"/>
+                                                    </LinearGradientBrush>
+                                                </Border.Background>
+                                                <StackPanel UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="FlowOutLed" Width="5.5" Height="5.5" Fill="#64748B" Margin="0,0,4,0" VerticalAlignment="Center"
+                                                                 UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                                        <Path Data="M 2,4.5 H 9.5 M 7.2,2.2 L 9.8,4.5 L 7.2,6.8 M 10,8.5 H 2.5"
+                                                              Stroke="#CBD5E1" StrokeThickness="1.3" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                              Width="9.5" Height="9.5" Stretch="Uniform" Margin="0,0,3.5,0" VerticalAlignment="Center"/>
+                                                        <TextBlock Text="虚拟输出" FontSize="9.5" Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="FlowOutText" Text="CABLE Input" FontSize="10.8" FontWeight="SemiBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </Border>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </Border>
+
+                        <!-- Row 1: Light Slim Virtual Mic Status Strip (Separates Dark Flow Tray from Gunmetal Mute Key) -->
+                        <Grid x:Name="BannerNoticeWrap" Grid.Row="1" Margin="0,0,0,6" Visibility="Collapsed">
+                            <Border x:Name="BannerNoticeOuter" Background="#86EFAC" CornerRadius="7"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                <Border x:Name="BannerNotice" Background="#EAFBF0" CornerRadius="6" Margin="1" Padding="10,3">
+                                    <Grid UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                                            <TextBlock x:Name="TxtNoticeTitle" Text="提示" FontSize="11" FontWeight="SemiBold" Foreground="#166534"/>
+                                            <TextBlock x:Name="TxtNoticeDesc" Text="" FontSize="11" Foreground="#15803D" TextWrapping="Wrap" Margin="0,1.5,0,0"/>
+                                        </StackPanel>
+                                        <Button x:Name="BtnNoticeAction" Grid.Column="1" Content="切回原麦" Style="{StaticResource TactileGrayButton}"
+                                                Padding="9,2" FontSize="10.5" VerticalAlignment="Center" Click="BtnNoticeAction_Click"/>
+                                    </Grid>
+                                </Border>
+                            </Border>
+                        </Grid>
+
+                        <!-- Row 2: 4-Mode 3D Broadcast Hardware Keycaps (Sculpted Skirt + LED Slit) -->
+                        <UniformGrid Grid.Row="2" Columns="4" Margin="0,0,0,7">
+                            <StackPanel Margin="0,0,3.5,0">
+                                <RadioButton x:Name="RbModeMicOnly" GroupName="MixMode" Tag="MicOnly" Style="{StaticResource ModePadRadio}"
+                                             Height="40" Checked="ModeRadio_Checked">
+                                    <TextBlock Text="仅麦克风" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                </RadioButton>
+                                <Border x:Name="ModeMicOnlyKeyBadge" Margin="0,2.5,0,0" Height="18" MinWidth="74" Padding="5,0" CornerRadius="4"
+                                        Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1,1,1,1.5"
+                                        Cursor="Hand" HorizontalAlignment="Center"
+                                        MouseLeftButtonUp="ModeMicOnlyKeyBadge_MouseLeftButtonUp"
+                                        ToolTip="点击自定义「仅麦克风」全局快捷键（支持键盘、鼠标侧键/中键、外设）">
+                                    <TextBlock x:Name="TxtModeMicOnlyKey" Text="Ctrl+Shift+1" Style="{StaticResource MonoNumText}" FontSize="10.5" Foreground="#475569"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Margin="2,0,2,0">
+                                <RadioButton x:Name="RbModeMicMusic" GroupName="MixMode" Tag="MicMusic" Style="{StaticResource ModePadRadio}"
+                                             Height="40" Checked="ModeRadio_Checked">
+                                    <TextBlock Text="麦克风+音乐" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                </RadioButton>
+                                <Border x:Name="ModeMicMusicKeyBadge" Margin="0,2.5,0,0" Height="18" MinWidth="74" Padding="5,0" CornerRadius="4"
+                                        Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1,1,1,1.5"
+                                        Cursor="Hand" HorizontalAlignment="Center"
+                                        MouseLeftButtonUp="ModeMicMusicKeyBadge_MouseLeftButtonUp"
+                                        ToolTip="点击自定义「麦克风 + 音乐」全局快捷键（支持键盘、鼠标侧键/中键、外设）">
+                                    <TextBlock x:Name="TxtModeMicMusicKey" Text="Ctrl+Shift+2" Style="{StaticResource MonoNumText}" FontSize="10.5" Foreground="#475569"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Margin="2,0,2,0">
+                                <RadioButton x:Name="RbModeMusicOnly" GroupName="MixMode" Tag="MusicOnly" Style="{StaticResource ModePadRadio}"
+                                             Height="40" Checked="ModeRadio_Checked">
+                                    <TextBlock Text="仅音乐" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                                </RadioButton>
+                                <Border x:Name="ModeMusicOnlyKeyBadge" Margin="0,2.5,0,0" Height="18" MinWidth="74" Padding="5,0" CornerRadius="4"
+                                        Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1,1,1,1.5"
+                                        Cursor="Hand" HorizontalAlignment="Center"
+                                        MouseLeftButtonUp="ModeMusicOnlyKeyBadge_MouseLeftButtonUp"
+                                        ToolTip="点击自定义「仅音乐」全局快捷键（支持键盘、鼠标侧键/中键、外设）">
+                                    <TextBlock x:Name="TxtModeMusicOnlyKey" Text="Ctrl+Shift+3" Style="{StaticResource MonoNumText}" FontSize="10.5" Foreground="#475569"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Margin="3.5,0,0,0">
+                                <ToggleButton x:Name="BtnEmergencyMute" Style="{StaticResource ModeMuteToggle}"
+                                              Height="40" Focusable="False" Click="BtnEmergencyMute_Click"
+                                              ToolTip="紧急静音：保持调音台运行且系统默认麦死锁在 CABLE Output（绝不切回原麦），10ms 平滑归零所有对外输出与本地监听并暂停歌曲；再点恢复">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <Path x:Name="IconEmergencyMute"
+                                              Data="M 1.5,5.5 H 4.2 L 7.8,2.5 V 12.5 L 4.2,9.5 H 1.5 Z M 10.2,5.0 L 14.5,10.0 M 14.5,5.0 L 10.2,10.0"
+                                              Stroke="#FCA5A5"
+                                              StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Width="14" Height="12" Stretch="Uniform"
+                                              Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="TxtEmergencyMute" Text="紧急静音" FontSize="12.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </ToggleButton>
+                                <Border x:Name="ModeMasterMuteKeyBadge" Margin="0,2.5,0,0" Height="18" MinWidth="74" Padding="5,0" CornerRadius="4"
+                                        Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1,1,1,1.5"
+                                        Cursor="Hand" HorizontalAlignment="Center"
+                                        MouseLeftButtonUp="ModeMasterMuteKeyBadge_MouseLeftButtonUp"
+                                        ToolTip="点击自定义「紧急静音」全局快捷键（默认 Ctrl+Shift+4）">
+                                    <TextBlock x:Name="TxtModeMasterMuteKey" Text="Ctrl+Shift+4" Style="{StaticResource MonoNumText}" FontSize="10.5" Foreground="#475569"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Border>
+                            </StackPanel>
+                        </UniformGrid>
+
+                        <!-- Row 3: Flat Inset Audio Routing Strip (Zero Nested White Card!) -->
+                        <Border Grid.Row="3" Background="#EEF2F7" BorderBrush="#D5DCE6" BorderThickness="1"
+                                CornerRadius="8" Padding="10,5.5" Margin="0,0,0,8">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <!-- Left: Primary Audio Routing Expand/Collapse Hardware Button -->
+                                    <ToggleButton x:Name="BtnToggleAudioRouting" Grid.Column="0" Style="{StaticResource RoutingToggleButton}"
+                                                  Padding="10,4.5" Click="BtnToggleAudioRouting_Click"
+                                                  ToolTip="点击展开或收起音频路由、耳返与外部内录设置">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path x:Name="IconRoutingGear"
+                                                  Data="M 8,5.6 A 2.4,2.4 0 1 1 7.99,5.6 Z M 7.1,1.6 H 8.9 L 9.2,3.1 A 4.8,4.8 0 0 1 10.6,3.7 L 11.9,2.9 L 13.1,4.1 L 12.3,5.4 A 4.8,4.8 0 0 1 12.9,6.8 L 14.4,7.1 V 8.9 L 12.9,9.2 A 4.8,4.8 0 0 1 12.3,10.6 L 13.1,11.9 L 11.9,13.1 L 10.6,12.3 A 4.8,4.8 0 0 1 9.2,12.9 L 8.9,14.4 H 7.1 L 6.8,12.9 A 4.8,4.8 0 0 1 5.4,12.3 L 4.1,13.1 L 2.9,11.9 L 3.7,10.6 A 4.8,4.8 0 0 1 3.1,9.2 L 1.6,8.9 V 7.1 L 3.1,6.8 A 4.8,4.8 0 0 1 3.7,5.4 L 2.9,4.1 L 4.1,2.9 L 5.4,3.7 A 4.8,4.8 0 0 1 6.8,3.1 Z"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                  StrokeThickness="1.25" StrokeLineJoin="Round"
+                                                  Width="12.5" Height="12.5" Stretch="Uniform"
+                                                  Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="TxtRoutingBtnLabel" Text="音频路由设置" FontSize="11.5" VerticalAlignment="Center"/>
+                                            <Path x:Name="IconRoutingArrow" Data="M 0.5,1.2 L 3.5,4.2 L 6.5,1.2"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Width="7.5" Height="5.5" Stretch="Uniform"
+                                                  Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </ToggleButton>
+
+                                    <!-- Right: Independent auto-switch mic toggle + refresh -->
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <CheckBox x:Name="ChkAutoSwitchMic" Content="自动切默认麦" Style="{StaticResource ToggleSwitch}" Margin="0,0,10,0"
+                                                  Checked="AutoSwitchMic_Changed" Unchecked="AutoSwitchMic_Changed"
+                                                  ToolTip="启动调音台时自动将 Windows 默认输入设备切换为 CABLE Output，停止/退出自动切回原麦"/>
+                                        <Button Content="刷新" Style="{StaticResource TactileGrayButton}" Padding="10,4" FontSize="11"
+                                                Click="BtnRefreshDevices_Click"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Non-Intrusive Floating Audio Routing Drawer Popup (Zero layout shift, zero left scrollbar!) (F1) -->
+                                <Popup x:Name="PopupAudioRouting"
+                                       PlacementTarget="{Binding ElementName=BtnToggleAudioRouting}"
+                                       Placement="Bottom"
+                                       HorizontalOffset="-12"
+                                       VerticalOffset="8"
+                                       StaysOpen="False"
+                                       AllowsTransparency="True"
+                                       PopupAnimation="Fade"
+                                       Closed="PopupAudioRouting_Closed">
+                                    <Grid Margin="10,4,14,16" Width="550">
+                                        <Border Background="#FFFFFF" CornerRadius="12" IsHitTestVisible="False">
+                                            <Border.Effect>
+                                                <DropShadowEffect BlurRadius="18" ShadowDepth="5" Direction="270" Color="#1E293B" Opacity="0.28"/>
+                                            </Border.Effect>
+                                        </Border>
+                                        <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="12" Padding="14,12">
+                                            <StackPanel x:Name="PanelAudioRoutingBody">
+                                                <Grid Margin="0,0,0,9">
+                                                    <TextBlock Text="音频路由与耳返设置" FontSize="12.5" FontWeight="Bold" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="点击面板外部自动收起" FontSize="10.5" Foreground="#64748B" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                                </Grid>
+                                                <Border BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="0,9,0,0">
+                                                    <StackPanel>
+                                                        <Grid Margin="0,0,0,7">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="10"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Grid.Column="0">
+                                                                <TextBlock Text="物理麦克风（输入）" FontSize="11" Foreground="#64748B" Margin="0,0,0,4"/>
+                                                                <ComboBox x:Name="CmbMicDevice" SelectionChanged="MainAudioDevice_Changed">
+                                                                    <ComboBox.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
+                                                                        </DataTemplate>
+                                                                    </ComboBox.ItemTemplate>
+                                                                </ComboBox>
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="2">
+                                                                <TextBlock Text="混音输出（推荐 CABLE Input）" FontSize="11" Foreground="#64748B" Margin="0,0,0,4"/>
+                                                                <ComboBox x:Name="CmbOutputDevice" SelectionChanged="MainAudioDevice_Changed">
+                                                                    <ComboBox.ItemTemplate>
+                                                                        <DataTemplate>
+                                                                            <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
+                                                                        </DataTemplate>
+                                                                    </ComboBox.ItemTemplate>
+                                                                </ComboBox>
+                                                            </StackPanel>
+                                                        </Grid>
+
+                                                        <StackPanel Margin="0,0,0,7">
+                                                            <Grid Margin="0,0,0,4">
+                                                                <TextBlock Text="本地监听耳机（切换即时生效）" FontSize="11" Foreground="#64748B" VerticalAlignment="Center"/>
+                                                                <CheckBox x:Name="ChkMonitorMic" Content="耳返（实时听自己话筒）" Style="{StaticResource ToggleSwitch}"
+                                                                          HorizontalAlignment="Right"
+                                                                          Checked="MonitorMic_Changed" Unchecked="MonitorMic_Changed"
+                                                                          ToolTip="开启后在本地监听耳机中实时听到自己说话，适合唱歌/直播；请务必佩戴耳机使用避免啸叫"/>
+                                                            </Grid>
+                                                            <ComboBox x:Name="CmbMonitorDevice" SelectionChanged="MonitorDevice_Changed">
+                                                                <ComboBox.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
+                                                                    </DataTemplate>
+                                                                </ComboBox.ItemTemplate>
+                                                            </ComboBox>
+                                                        </StackPanel>
+
+                                                        <Border BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="0,7,0,0">
+                                                            <StackPanel>
+                                                                <CheckBox x:Name="ChkExternalLoopback" Content="同时叠加外部软件内录（如 Chrome / 网易云 / PotPlayer）"
+                                                                          Style="{StaticResource ToggleSwitch}"
+                                                                          Checked="ExternalLoopback_Changed" Unchecked="ExternalLoopback_Changed"/>
+                                                                <StackPanel x:Name="PanelExternalLoopback" Visibility="Collapsed" Margin="0,7,0,0">
+                                                                    <Border Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,0,6">
+                                                                        <UniformGrid Columns="3">
+                                                                            <RadioButton x:Name="RbSrcInclude" GroupName="SrcMode" Content="指定软件" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
+                                                                            <RadioButton x:Name="RbSrcExclude" GroupName="SrcMode" Content="全系统(排除)" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
+                                                                            <RadioButton x:Name="RbSrcDevice" GroupName="SrcMode" Content="整个设备" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
+                                                                        </UniformGrid>
+                                                                    </Border>
+                                                                    <Grid>
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <ComboBox x:Name="CmbProcessSource" DropDownOpened="CmbProcessSource_DropDownOpened" SelectionChanged="MusicTarget_Changed">
+                                                                            <ComboBox.ItemTemplate>
+                                                                                <DataTemplate>
+                                                                                    <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
+                                                                                </DataTemplate>
+                                                                            </ComboBox.ItemTemplate>
+                                                                        </ComboBox>
+                                                                        <ComboBox x:Name="CmbLoopbackDevice" Visibility="Collapsed" SelectionChanged="MusicTarget_Changed">
+                                                                            <ComboBox.ItemTemplate>
+                                                                                <DataTemplate>
+                                                                                    <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
+                                                                                </DataTemplate>
+                                                                            </ComboBox.ItemTemplate>
+                                                                        </ComboBox>
+                                                                        <Button x:Name="BtnRefreshProcs" Grid.Column="1" Content="刷新" Style="{StaticResource TactileGrayButton}"
+                                                                                Height="31" Margin="6,0,0,0" Click="BtnRefreshProcs_Click"/>
+                                                                    </Grid>
+                                                                    <CheckBox x:Name="ChkSyncExternalVol" Content="本地监听同步控制该软件音量（关闭/退出自动恢复原音量）"
+                                                                              Style="{StaticResource ToggleSwitch}" Margin="0,6,0,0"
+                                                                              Checked="SyncExternalVol_Changed" Unchecked="SyncExternalVol_Changed"
+                                                                              ToolTip="开启后，拖动「本地监听」滑块可直接控制网易云/QQ音乐等在你耳机里的音量（调到0%即耳机静音），而观众端仍保持「音乐输出」设定的完整音量"/>
+                                                                </StackPanel>
+                                                            </StackPanel>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Border>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Popup>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Row 4: Flat Mixer Faders, 30-Segment Hardware LED Meters & 3 DSP Boxes (Zero Nested Card!) -->
+                        <Border Grid.Row="4" BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="0,8,0,0" VerticalAlignment="Stretch">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Card Header + Live Peak dBFS Readout + 20-Band EQ Capsule -->
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock Text="混音推子与实时电平" FontSize="13" FontWeight="Bold" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                        <Border Background="#EEF2F7" BorderBrush="#D0D7E2" BorderThickness="1" CornerRadius="5"
+                                                Padding="7,1.5" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                ToolTip="最终送入虚拟输出的实时平滑峰值电平（dBFS）">
+                                            <TextBlock x:Name="TxtMasterPeakDb" Text="峰值 -∞ dB"
+                                                       Style="{StaticResource MonoNumText}" FontSize="10.5" FontWeight="SemiBold"
+                                                       Foreground="#64748B" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+                                    <Border Background="#EEF2F7" BorderBrush="#D0D7E2" BorderThickness="1" CornerRadius="7" Padding="8,2.5"
+                                            HorizontalAlignment="Right" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <CheckBox x:Name="ChkEqEnabled" Content="20段均衡器" Style="{StaticResource ToggleSwitch}"
+                                                      Checked="EqToggle_Changed" Unchecked="EqToggle_Changed"
+                                                      ToolTip="开启/关闭音乐 20 段图形均衡器与立体声扩展（仅作用于音乐，不影响人声）"/>
+                                            <Button x:Name="BtnOpenEq" Style="{StaticResource TactileGrayButton}"
+                                                    Padding="8,2.5" FontSize="11" Margin="8,0,0,0"
+                                                    Click="BtnOpenEq_Click"
+                                                    ToolTip="打开 20 段图形均衡器（内置你的 Audition 大师预设 15.60.3.9.2.2）">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Path Data="M 2.5,1 V 11 M 6,1 V 11 M 9.5,1 V 11 M 1,3.5 H 4 M 4.5,7.5 H 7.5 M 8,4.8 H 11"
+                                                          Stroke="#334155" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          Width="11.5" Height="11.5" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="调音" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <!-- Calibrated Fader Rows + 30-Segment LED Meters + 3D CLIP Lamps -->
+                                <StackPanel Grid.Row="1" Margin="0,0,0,6">
+                                    <!-- dBFS Scale Ruler Header -->
+                                    <Grid Margin="0,0,0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74"/>
+                                            <ColumnDefinition Width="174"/>
+                                            <ColumnDefinition Width="46"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="34"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid Grid.Column="3" Margin="0,0,5,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="-48" Style="{StaticResource MonoNumText}" FontSize="9.5" Foreground="#475569" HorizontalAlignment="Left"/>
+                                            <TextBlock Grid.Column="1" Text="-36" Style="{StaticResource MonoNumText}" FontSize="9.5" Foreground="#475569" HorizontalAlignment="Left"/>
+                                            <TextBlock Grid.Column="2" Text="-24" Style="{StaticResource MonoNumText}" FontSize="9.5" Foreground="#475569" HorizontalAlignment="Left"/>
+                                            <TextBlock Grid.Column="3" Text="-16" Style="{StaticResource MonoNumText}" FontSize="9.5" Foreground="#475569" HorizontalAlignment="Left"/>
+                                            <TextBlock Grid.Column="4" Text="-8" Style="{StaticResource MonoNumText}" FontSize="9.5" Foreground="#D97706" HorizontalAlignment="Left"/>
+                                            <TextBlock Grid.Column="5" Text="0dB" Style="{StaticResource MonoNumText}" FontSize="9.5" Foreground="#DC2626" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <TextBlock Grid.Column="4" Text="CLIP" Style="{StaticResource MonoNumText}" FontSize="9" FontWeight="Bold" Foreground="#DC2626"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="3,0,0,0"/>
+                                    </Grid>
+
+                                    <!-- Mic Gain (Emerald Fader) -->
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74"/>
+                                            <ColumnDefinition Width="174"/>
+                                            <ColumnDefinition Width="46"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="34"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="麦克风增益" FontSize="12" FontWeight="Medium" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                        <Slider x:Name="SldMicGain" Grid.Column="1" Minimum="0" Maximum="2.0" Value="1.0" SmallChange="0.02" LargeChange="0.10" Foreground="#16A34A" ValueChanged="MixParam_Changed"/>
+                                        <TextBlock x:Name="TxtMicGain" Grid.Column="2" Text="100%" Style="{StaticResource MonoNumText}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="#334155" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                        <local:LedVuMeterBar x:Name="BarMic" Grid.Column="3" Height="13" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                                        <local:HardwareJewelLed x:Name="ClipMic" Grid.Column="4" LampColor="Red" LensDiameter="12.5"
+                                                                Width="20" Height="20" Margin="0,-3,0,-3"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                ToolTip="麦克风峰值爆音警示灯 (CLIP)"/>
+                                    </Grid>
+
+                                    <!-- Music Output Gain (Studio Blue Fader) -->
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74"/>
+                                            <ColumnDefinition Width="174"/>
+                                            <ColumnDefinition Width="46"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="34"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="音乐输出" FontSize="12" FontWeight="Medium" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                        <Slider x:Name="SldMusicGain" Grid.Column="1" Minimum="0" Maximum="1.0" Value="1.0" Foreground="#3B82F6" ValueChanged="MixParam_Changed"
+                                                ToolTip="听感曲线调节（0%~100%）：低档位更柔和细腻，100% 为原始满音量"/>
+                                        <TextBlock x:Name="TxtMusicGain" Grid.Column="2" Text="100%" Style="{StaticResource MonoNumText}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="#334155" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                        <local:LedVuMeterBar x:Name="BarMusic" Grid.Column="3" Height="13" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                                        <local:HardwareJewelLed x:Name="ClipMusic" Grid.Column="4" LampColor="Red" LensDiameter="12.5"
+                                                                Width="20" Height="20" Margin="0,-3,0,-3"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                ToolTip="音乐输出峰值爆音警示灯 (CLIP)"/>
+                                    </Grid>
+
+                                    <!-- Local Monitor Gain (Studio Blue Fader) -->
+                                    <Grid Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74"/>
+                                            <ColumnDefinition Width="174"/>
+                                            <ColumnDefinition Width="46"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="本地监听" FontSize="12" FontWeight="Medium" Foreground="#475569" VerticalAlignment="Center"/>
+                                        <Slider x:Name="SldMonitorGain" Grid.Column="1" Minimum="0" Maximum="1.0" Value="0.8" Foreground="#3B82F6" ValueChanged="MonitorGain_Changed"/>
+                                        <TextBlock x:Name="TxtMonitorGain" Grid.Column="2" Text="80%" Style="{StaticResource MonoNumText}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="#475569" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                        <CheckBox x:Name="ChkMonitorFollowDuck" Grid.Column="3" Content="跟随闪避" Style="{StaticResource ToggleSwitch}"
+                                                  VerticalAlignment="Center" Checked="MonitorFollowDuck_Changed" Unchecked="MonitorFollowDuck_Changed"
+                                                  ToolTip="开启后，说话触发人声闪避时，自己耳机里的音乐（含内置歌单与外部内录）也会同步压低并缓慢淡入；唱歌需要稳住伴奏时可关闭"/>
+                                    </Grid>
+
+                                    <!-- Total Output Fader + Meter (Aligned with upper faders, 0%~150%, NO double-click reset) -->
+                                    <Grid Margin="0,0,0,4">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="74"/>
+                                            <ColumnDefinition Width="174"/>
+                                            <ColumnDefinition Width="46"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="34"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="混合总输出" FontSize="12" FontWeight="Medium" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                        <Slider x:Name="SldMasterGain" Grid.Column="1" Minimum="0" Maximum="1.5" Value="1.0"
+                                                SmallChange="0.02" LargeChange="0.10" Foreground="#D97706"
+                                                ValueChanged="MasterGain_Changed"
+                                                ToolTip="按比例整体缩放最终送往 CABLE Input 的总输出音量（0%~150%，默认 100%）"/>
+                                        <TextBlock x:Name="TxtMasterGain" Grid.Column="2" Text="100%" Style="{StaticResource MonoNumText}" FontSize="11.5" FontWeight="SemiBold"
+                                                   Foreground="#B45309" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                        <local:LedVuMeterBar x:Name="BarOutput" Grid.Column="3" Height="13" VerticalAlignment="Center" Margin="0,0,3,0"/>
+                                        <local:HardwareJewelLed x:Name="ClipOutput" Grid.Column="4" LampColor="Red" LensDiameter="12.5"
+                                                                Width="20" Height="20" Margin="0,-3,0,-3"
+                                                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                ToolTip="混合总输出峰值爆音警示灯 (CLIP)"/>
+                                    </Grid>
+                                </StackPanel>
+
+                                <!-- 3 Recessed Light-Inset DSP Feature Boxes -->
+                                <Grid Grid.Row="2" Margin="0,2,0,0">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="*"/>
+                                        <RowDefinition Height="1.25*"/>
+                                        <RowDefinition Height="1.05*"/>
+                                    </Grid.RowDefinitions>
+
+                                    <!-- Box 1: Voice Ducking (Two-Row Broadcast Lamp Box Spanning Both Rows) -->
+                                    <Border Grid.Row="0" Background="#EEF2F7" BorderBrush="#D5DCE6" BorderThickness="1" CornerRadius="8" Padding="11,6" Margin="0,0,0,5.5" VerticalAlignment="Stretch">
+                                        <Grid VerticalAlignment="Center">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="Auto"/>
+                                            </Grid.RowDefinitions>
+
+                                            <!-- Left Top: Ducking Enable Toggle -->
+                                            <CheckBox x:Name="ChkDucking" Grid.Row="0" Grid.Column="0"
+                                                      Content="人声闪避（说话自动压低音乐）" Style="{StaticResource ToggleSwitch}"
+                                                      VerticalAlignment="Center" Margin="0,0,4,5"
+                                                      Checked="MixParam_Changed" Unchecked="MixParam_Changed"/>
+
+                                            <!-- Left Bottom: Hold Slider -->
+                                            <StackPanel Grid.Row="1" Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="保持" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="2,0,6,0"/>
+                                                <Slider x:Name="SldDuckHold" Style="{StaticResource CompactDspSlider}" Width="100" Minimum="0.3" Maximum="3.0" Value="1.5" SmallChange="0.1" LargeChange="0.5" Foreground="#3B82F6" ValueChanged="MixParam_Changed"
+                                                        ToolTip="说话停顿后保持压低音乐的时间（推荐 1.2~2.0 秒）"/>
+                                                <TextBlock x:Name="TxtDuckHold" Text="1.5秒" Style="{StaticResource MonoNumText}" FontSize="11" Foreground="#334155" Width="42" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                            </StackPanel>
+
+                                            <!-- Center (Spanning Both Rows): Large Two-Row Broadcast Frosted-Acrylic Lamp Box -->
+                                            <local:HardwareLampBox x:Name="DuckLampBox"
+                                                                   Grid.Row="0" Grid.RowSpan="2" Grid.Column="1"
+                                                                   LampColor="Amber" LabelText="人声闪避"
+                                                                   Width="106" Height="46" Margin="2,-1"
+                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                   ToolTip="人声闪避双行背光灯盒：待机呈深琥珀熏亚克力罩，说话触发压低时整块方灯炽亮并实时显示压低衰减 dB"/>
+
+                                            <!-- Right Top: Amount Slider -->
+                                            <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,5">
+                                                <TextBlock Text="幅度" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <Slider x:Name="SldDuckAmount" Style="{StaticResource CompactDspSlider}" Width="100" Minimum="0" Maximum="1.0" Value="0.55" ValueChanged="MixParam_Changed"
+                                                        ToolTip="压低幅度（0%~99% 音乐在后台继续播放；拉满 100% 时说话自动顺滑暂停歌曲，说完保持时间结束后自动淡入续播）"/>
+                                                <TextBlock x:Name="TxtDuckAmount" Text="55%" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="SemiBold"
+                                                           Foreground="#334155" Width="42" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                            </StackPanel>
+
+                                            <!-- Right Bottom: Release Slider -->
+                                            <StackPanel Grid.Row="1" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="淡入" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                <Slider x:Name="SldDuckRelease" Style="{StaticResource CompactDspSlider}" Width="100" Minimum="0.5" Maximum="4.0" Value="2.5" SmallChange="0.1" LargeChange="0.5" Foreground="#3B82F6" ValueChanged="MixParam_Changed"
+                                                        ToolTip="真正说完话后，音乐缓慢渐强弹回的时长（越长越丝滑，推荐 2.0~3.5 秒）"/>
+                                                <TextBlock x:Name="TxtDuckRelease" Text="2.5秒" Style="{StaticResource MonoNumText}" FontSize="11" Foreground="#334155" Width="42" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- Box 2: Mic Dynamic Noise Gate + Smart Limiter -->
+                                    <Border Grid.Row="1" Background="#EEF2F7" BorderBrush="#D5DCE6" BorderThickness="1" CornerRadius="8" Padding="11,6" Margin="0,0,0,5.5" VerticalAlignment="Stretch">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <Grid Margin="0,0,0,2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <CheckBox x:Name="ChkNoiseGate" Grid.Column="0" Content="麦克风防底噪（动圈门限）" Style="{StaticResource ToggleSwitch}"
+                                                          Checked="DspOption_Changed" Unchecked="DspOption_Changed"
+                                                          ToolTip="6ms 预读 + 90Hz 低频低切 + 人声频段检测（180Hz~4.2kHz），模拟动圈麦克风近讲隔离效果；强度 0%~100% 可调（默认 55%），不吞字头"/>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="强度" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                    <Slider x:Name="SldNoiseGateStrength" Style="{StaticResource CompactDspSlider}" Width="100" Minimum="0" Maximum="1.0" Value="0.55" ValueChanged="NoiseGateStrength_Changed"
+                                                            ToolTip="调节动圈防底噪门限强度（默认 55% · -31.9dB 触发 / -35.6dB 压制）；向右拉得越高隔音越强，需要离麦越近说话"/>
+                                                    <TextBlock x:Name="TxtNoiseGateStrength" Text="55%" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="#334155" Width="42" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                </StackPanel>
+                                            </Grid>
+                                            <TextBlock x:Name="TxtNoiseGateHint" Text="标准动圈防底噪（默认 55% · 90Hz低切）"
+                                                       FontSize="11" Foreground="#475569" TextTrimming="CharacterEllipsis" Margin="2,0,0,5"/>
+
+                                            <Border BorderBrush="#D5DCE6" BorderThickness="0,1,0,0" Padding="0,5,0,0">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <CheckBox x:Name="ChkLimiter" Grid.Column="0" Content="智能压限器 (Limiter)" IsChecked="True"
+                                                              Style="{StaticResource ToggleSwitch}" Checked="ChkLimiter_Changed" Unchecked="ChkLimiter_Changed"
+                                                              ToolTip="广播级立体声联动峰值压限（0.5ms 快起 / 80ms 平滑释放），配合响度统一确保喊麦大笑或切歌不破音"/>
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="阈值" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                                        <Slider x:Name="SldLimiterThresh" Style="{StaticResource CompactDspSlider}" Width="100" Minimum="-12" Maximum="0" Value="-3" SmallChange="1" LargeChange="2" Foreground="#3B82F6"
+                                                                TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="SldLimiterThresh_ValueChanged"
+                                                                ToolTip="真峰值压限上限（推荐 -3 dB）"/>
+                                                        <TextBlock x:Name="TxtLimiterThresh" Text="-3 dB" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="SemiBold"
+                                                                   Foreground="#334155" Width="42" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Box 3: Microphone Voice FX + Cough Key -->
+                                    <Border Grid.Row="2" Background="#EEF2F7" BorderBrush="#D5DCE6" BorderThickness="1" CornerRadius="8" Padding="11,6" VerticalAlignment="Stretch">
+                                        <StackPanel VerticalAlignment="Center">
+                                            <Grid Margin="0,0,0,5.5">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <TextBlock Text="麦克风音效" FontSize="11.5" FontWeight="Bold" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="强度" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="10,0,6,0"/>
+                                                    <Slider x:Name="SldMicFxIntensity" Style="{StaticResource CompactDspSlider}" Width="100" Minimum="0" Maximum="1.0" Value="0.55" ValueChanged="MicFx_Changed"
+                                                            ToolTip="调整麦克风混响/回音/电台音效强度（原声模式下自动禁用）"/>
+                                                    <TextBlock x:Name="TxtMicFxIntensity" Text="55%" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="SemiBold"
+                                                               Foreground="#334155" Width="42" TextAlignment="Right" VerticalAlignment="Center" Margin="4,0,0,0"/>
+                                                </StackPanel>
+                                                <Button x:Name="BtnCoughMute" Style="{StaticResource TactileGrayButton}"
+                                                        HorizontalAlignment="Right" Padding="10,4.5" FontSize="11"
+                                                        PreviewMouseLeftButtonDown="BtnCoughMute_PreviewMouseDown"
+                                                        PreviewMouseLeftButtonUp="BtnCoughMute_PreviewMouseUp"
+                                                        LostMouseCapture="BtnCoughMute_LostMouseCapture"
+                                                        ToolTip="按住立即静音麦克风（同步静音观众端与耳返，且不触发人声闪避），松开自动恢复">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Ellipse x:Name="CoughMuteLed" Width="6" Height="6" Fill="#EF4444" Margin="0,0,5.5,0"
+                                                                 VerticalAlignment="Center" UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                                        <Path x:Name="IconCoughMute"
+                                                              Data="M 6,1.5 A 2,2 0 0 1 8,3.5 V 6.5 A 2,2 0 0 1 4,6.5 V 3.5 A 2,2 0 0 1 6,1.5 Z M 2.5,6.2 A 3.5,3.5 0 0 0 9.5,6.2 M 6,9.7 V 11.5"
+                                                              Stroke="#B91C1C" StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                              Width="11.5" Height="11.5" Stretch="Uniform" Margin="0,0,4.5,0" VerticalAlignment="Center"/>
+                                                        <TextBlock x:Name="TxtCoughMute" Text="咳嗽键 (按住静音)" FontSize="11" FontWeight="Bold" Foreground="#1E293B"/>
+                                                    </StackPanel>
+                                                </Button>
+                                            </Grid>
+                                            <Border Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Padding="2">
+                                                <UniformGrid Columns="6">
+                                                    <RadioButton x:Name="RbMicFx0" GroupName="MicFx" Tag="0" Content="原声" FontSize="11" Padding="2,4.5" Style="{StaticResource SegmentRadio}" Checked="MicFx_Changed" ToolTip="关闭音效，直通纯净原声"/>
+                                                    <RadioButton x:Name="RbMicFx1" GroupName="MicFx" Tag="1" Content="唱歌混响" FontSize="11" Padding="2,4.5" Style="{StaticResource SegmentRadio}" Checked="MicFx_Changed" ToolTip="立体声大厅混响 + 柔和人声润色，适合唱歌"/>
+                                                    <RadioButton x:Name="RbMicFx2" GroupName="MicFx" Tag="2" Content="KTV回音" FontSize="11" Padding="2,4.5" Style="{StaticResource SegmentRadio}" Checked="MicFx_Changed" ToolTip="立体声暖色回音 + 混响，还原 KTV 唱歌质感"/>
+                                                    <RadioButton x:Name="RbMicFx3" GroupName="MicFx" Tag="3" Content="磁性电台" FontSize="11" Padding="2,4.5" Style="{StaticResource SegmentRadio}" Checked="MicFx_Changed" ToolTip="低频磁性增强 + 齿音润色 + 电台压限"/>
+                                                    <RadioButton x:Name="RbMicFx4" GroupName="MicFx" Tag="4" Content="喊麦大厅" FontSize="11" Padding="2,4.5" Style="{StaticResource SegmentRadio}" Checked="MicFx_Changed" ToolTip="大空间厅堂混响 + 宽声场延时回音"/>
+                                                    <RadioButton x:Name="RbMicFx5" GroupName="MicFx" Tag="5" Content="对讲机" FontSize="11" Padding="2,4.5" Style="{StaticResource SegmentRadio}" Checked="MicFx_Changed" ToolTip="无线电窄带滤波 + 复古微饱和失真"/>
+                                                </UniformGrid>
+                                            </Border>
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                            </Grid>
+                        </Border>
+
+                        <!-- Row 5: v3.0 Bottom-Left Master Broadcast Anchor Bar (Dual Borderless Skirts -> Zero Jaggies!) -->
+                        <Border Grid.Row="5" Background="#BDC8D8" CornerRadius="11" Margin="0,7,0,0"
+                                UseLayoutRounding="False" SnapsToDevicePixels="False">
+                            <Border Background="#DDE4EE" CornerRadius="10" Margin="1,1,1,2" Padding="6,5">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Prominent Master Run/Stop Hardware Keycap (Crimson when Live / Emerald when Standby) -->
+                                <Button x:Name="BtnToggleRun" Grid.Column="0" Style="{StaticResource MasterBroadcastButton}"
+                                        Height="42" FontSize="14.5" FontWeight="Bold" Focusable="False" Click="BtnToggleRun_Click"
+                                        ToolTip="启动或停止调音台主混音引擎（运行时自动接管默认麦为 CABLE Output，停止自动切回原麦）">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path x:Name="IconToggleRunWave"
+                                              Data="M 9,7.5 A 1.5,1.5 0 1 1 8.99,7.5 Z M 5.9,4.4 A 4.4,4.4 0 0 0 5.9,10.6 M 12.1,4.4 A 4.4,4.4 0 0 1 12.1,10.6 M 3.5,2 A 7.8,7.8 0 0 0 3.5,13 M 14.5,2 A 7.8,7.8 0 0 1 14.5,13"
+                                              Stroke="#FFFFFF" StrokeThickness="1.65"
+                                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Width="19" Height="15" Stretch="Uniform"
+                                              Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="TxtToggleRunLabel" Text="启动调音台" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Play History Drawer Trigger + Floating Ceramic Popup -->
+                                <Grid Grid.Column="1" Margin="8,0,0,0">
+                                    <ToggleButton x:Name="BtnPlayHistory" Style="{StaticResource TactileGrayToggleButton}"
+                                                  Height="42" Padding="12,0" Click="BtnPlayHistory_Click"
+                                                  ToolTip="查看最近播放过的 50 首曲目，支持一键重播">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M 8,2.2 A 5.8,5.8 0 1 1 3.1,4.8 M 3.1,1.8 V 4.9 H 6.2 M 8,5.1 V 8.1 L 10.2,9.5"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                                  StrokeThickness="1.45" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Width="14" Height="14" Stretch="Uniform" Margin="0,0,5.5,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="播放记录" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </ToggleButton>
+
+                                    <Popup x:Name="PopupPlayHistory"
+                                           PlacementTarget="{Binding ElementName=BtnPlayHistory}"
+                                           Placement="Top"
+                                           HorizontalOffset="-110"
+                                           VerticalOffset="-8"
+                                           StaysOpen="False"
+                                           AllowsTransparency="True"
+                                           PopupAnimation="Fade"
+                                           Closed="PopupPlayHistory_Closed">
+                                        <Grid Margin="10,12,14,6" Width="396">
+                                            <Border Background="#FFFFFF" CornerRadius="12" IsHitTestVisible="False">
+                                                <Border.Effect>
+                                                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Color="#1E293B" Opacity="0.28"/>
+                                                </Border.Effect>
+                                            </Border>
+                                            <Border Background="#F8FAFC" BorderBrush="#C8D2E0" BorderThickness="1,1,1,2" CornerRadius="12" Padding="12,10">
+                                                <StackPanel>
+                                                    <Grid Margin="0,0,0,8">
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <TextBlock Text="最近播放记录" FontSize="13" FontWeight="Bold" Foreground="#1E293B" VerticalAlignment="Center"/>
+                                                            <Border Background="#E8ECF1" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="4" Padding="5,1" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                                <TextBlock x:Name="TxtPlayHistoryCount" Text="0 条" Style="{StaticResource MonoNumText}" FontSize="10" Foreground="#475569"/>
+                                                            </Border>
+                                                        </StackPanel>
+                                                        <Button Content="清空记录" Style="{StaticResource TactileGrayButton}"
+                                                                Padding="8,3" FontSize="11" HorizontalAlignment="Right"
+                                                                Click="BtnClearPlayHistory_Click"/>
+                                                    </Grid>
+                                                    <Border BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="0,6,0,0">
+                                                        <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                                            <StackPanel x:Name="PanelPlayHistoryList"/>
+                                                        </ScrollViewer>
+                                                    </Border>
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                    </Popup>
+                                </Grid>
+
+                                <!-- Solid Jade-Green Metal Engine Health Card (Dual Borderless Skirt -> Zero Jaggies!) -->
+                                <Border x:Name="EngineHealthSkirt" Grid.Column="2" Height="42" Margin="8,0,0,0" Background="#B5C2D4"
+                                        CornerRadius="9" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                    <Border x:Name="EngineHealthCard" Background="#DCE3EE" CornerRadius="8" Margin="1,1,1,2">
+                                        <Grid>
+                                            <Border Height="1" Margin="8,1,8,0" VerticalAlignment="Top" Background="#45FFFFFF" CornerRadius="0.5" IsHitTestVisible="False"/>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="14,0"
+                                                        UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                                <Ellipse x:Name="EngineHealthDot" Width="8" Height="8" Fill="#64748B" Margin="0,0,6.5,0"
+                                                         VerticalAlignment="Center" UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                                <TextBlock x:Name="TxtEngineHealthTitle" Text="调音台已停止" FontSize="12.5" FontWeight="Bold"
+                                                           Foreground="#475569" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </Border>
+                            </Grid>
+                            </Border>
+                        </Border>
+                        </Grid>
+                    </ScrollViewer>
+                </ContentControl>
+
+                <!-- RIGHT COLUMN: SFX Strip + Ceramic Song Deck + OLED Master Transport -->
+                <ContentControl Grid.Column="2" Style="{StaticResource StudioCard}" Padding="14,11">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/> <!-- Deck Header & +/- Buttons -->
+                            <RowDefinition Height="Auto"/> <!-- SFX Pad Bar + Hotkey Hint -->
+                            <RowDefinition Height="*"/>    <!-- Exact-Fill Whole-Slot Song Pads -->
+                            <RowDefinition Height="Auto"/> <!-- OLED Transport Screen + Tactile Buttons -->
+                        </Grid.RowDefinitions>
+
+                        <!-- Row 0: Deck Header -->
+                        <Grid Grid.Row="0" Margin="0,0,0,9">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="快捷歌曲台" FontSize="15.5" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                <Border Background="#EEF2F7" BorderBrush="#D0D7E2" BorderThickness="1" CornerRadius="10" Padding="9,2" Margin="9,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock x:Name="TxtSlotCount" Text="5 个候选槽" Style="{StaticResource MonoNumText}" FontSize="11" Foreground="#475569"/>
+                                </Border>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Border Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,10,0">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="RbPlaySingleStop" GroupName="DeckPlayMode" Tag="0" Content="单曲停"
+                                                     Style="{StaticResource SegmentRadio}" Padding="9,3.5" FontSize="11"
+                                                     Checked="DeckPlayMode_Checked" ToolTip="播完当前歌曲自动停止"/>
+                                        <RadioButton x:Name="RbPlaySingleLoop" GroupName="DeckPlayMode" Tag="1" Content="单曲循环"
+                                                     Style="{StaticResource SegmentRadio}" Padding="9,3.5" FontSize="11"
+                                                     Checked="DeckPlayMode_Checked" ToolTip="单曲循环播放当前歌曲（如有自定义起点，从起点循环）"/>
+                                        <RadioButton x:Name="RbPlayListAuto" GroupName="DeckPlayMode" Tag="2" Content="列表连播"
+                                                     Style="{StaticResource SegmentRadio}" Padding="9,3.5" FontSize="11"
+                                                     Checked="DeckPlayMode_Checked" ToolTip="播完自动切换下一首；开启「淡出再淡入」时自动先淡出旧歌再淡入新歌（绝不混叠）"/>
+                                    </StackPanel>
+                                </Border>
+                                <Button x:Name="BtnRemoveSlot" Content="－ 减少" Style="{StaticResource TactileGrayButton}" Margin="0,0,6,0"
+                                        Padding="11,4.5" Click="BtnRemoveSlot_Click" ToolTip="移除最后一个歌曲候选槽（最少 1 个）"/>
+                                <Button x:Name="BtnAddSlot" Content="＋ 添加" Style="{StaticResource TactileGrayButton}"
+                                        Background="#DCFCE7" BorderBrush="#16A34A" Foreground="#14532D" FontWeight="SemiBold"
+                                        Padding="11,4.5" Click="BtnAddSlot_Click" ToolTip="选择并添加歌曲到候选台（可多选，最多 20 个槽位）"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Row 1: Lightweight SFX Bar + Compact Hotkey Hint -->
+                        <StackPanel Grid.Row="1" Margin="0,0,0,8">
+                            <Border Background="#EEF2F7" BorderBrush="#D5DCE6" BorderThickness="1" CornerRadius="8" Padding="9,5">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,6,0">
+                                        <Path Data="M 1.5,5 H 4 L 7.5,2 V 10 L 4,7 H 1.5 Z M 9.5,4 A 2.5,2.5 0 0 1 9.5,8"
+                                              Stroke="#475569" StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Width="12" Height="12" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="快捷音效：" FontSize="11" FontWeight="SemiBold" Foreground="#475569" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <StackPanel x:Name="SfxButtonsPanel" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Content="恢复默认" Style="{StaticResource TactileGrayButton}"
+                                                Padding="8,3" FontSize="11" Margin="6,0,0,0" Click="BtnResetHotkeys_Click"
+                                                ToolTip="恢复默认快捷键（Num1~9 切歌、Num0 播放/暂停、Ctrl+Shift+1/2/3/4 模式/静音；首次按下会自动锁定物理设备 ID）"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                            <Grid Margin="2,5,2,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <CheckBox x:Name="ChkLoudnessNorm" Content="响度统一" Style="{StaticResource ToggleSwitch}"
+                                              Checked="LoudnessNorm_Changed" Unchecked="LoudnessNorm_Changed"
+                                              ToolTip="后台自动按 EBU R128 测量每首歌响度并统一对齐至 -14 LUFS（结果缓存本地，切歌音量一致不忽大忽小）"/>
+                                    <Rectangle Width="1" Height="14" Fill="#CBD5E1" Margin="10,0" VerticalAlignment="Center"/>
+                                    <CheckBox x:Name="ChkCrossfade" Content="淡出再淡入" Style="{StaticResource ToggleSwitch}"
+                                              Checked="CrossfadeOption_Changed" Unchecked="CrossfadeOption_Changed"
+                                              ToolTip="切歌或列表连播时先将旧歌平滑淡出归零，极短换气后再平滑淡入新歌（两首歌绝不混叠）"/>
+                                    <Slider x:Name="SldCrossfadeSec" Style="{StaticResource CompactDspSlider}" Width="62" Minimum="1.0" Maximum="4.0" Value="2.0"
+                                            TickFrequency="0.5" IsSnapToTickEnabled="True" SmallChange="0.5" LargeChange="1.0"
+                                            Foreground="#3B82F6" Margin="5,0,4,0" ValueChanged="CrossfadeSec_ValueChanged"
+                                            ToolTip="淡出再淡入总时长（1.0~4.0 秒，默认 2.0 秒：旧歌淡出与新歌淡入各占一半，零混叠）"/>
+                                    <TextBlock x:Name="TxtCrossfadeSec" Text="2.0秒" Style="{StaticResource MonoNumText}"
+                                               FontSize="11" FontWeight="SemiBold" Foreground="#334155" Width="34" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtHotkeyHint" Grid.Column="1" Text="点标签按目标设备绑定 · 首次按键自动识别并隔离多键盘"
+                                           FontSize="10.5" Foreground="#475569" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           Margin="10,0,0,0" TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+
+                            <!-- v4.0 Compact Dark OLED Broadcast Automation Bar (Left column 100% untouched!) -->
+                            <Grid Margin="0,6,0,0">
+                                <Border x:Name="BroadcastAutoBarGlow" Background="#F59E0B" CornerRadius="8" Opacity="0"
+                                        UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#F59E0B" Opacity="0.72"/>
+                                    </Border.Effect>
+                                </Border>
+                                <Border x:Name="BroadcastAutoBar" Height="36" CornerRadius="8"
+                                        Background="#181C24" BorderBrush="#334155" BorderThickness="1.2"
+                                        Padding="0" ClipToBounds="True" UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                    <Grid>
+                                        <!-- Bottom 2px Hourly Countdown Micro Progress Bar -->
+                                        <Border Height="2" VerticalAlignment="Bottom" Margin="4,0,4,1"
+                                                Background="#0F172A" CornerRadius="1" IsHitTestVisible="False">
+                                            <Rectangle x:Name="AutoHourProgressFill" Fill="#334155"
+                                                       HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                       RadiusX="1" RadiusY="1" RenderTransformOrigin="0,0.5">
+                                                <Rectangle.RenderTransform>
+                                                    <ScaleTransform x:Name="AutoHourProgressScale" ScaleX="0.0"/>
+                                                </Rectangle.RenderTransform>
+                                            </Rectangle>
+                                        </Border>
+
+                                        <Grid Margin="7,0,7,1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <!-- Left: Clickable Status / Quick ON-OFF Pill -->
+                                            <Border x:Name="AutoStatusPill" Grid.Column="0" CornerRadius="5"
+                                                    Background="#1E293B" BorderBrush="#475569" BorderThickness="1"
+                                                    Padding="7,2.5" Cursor="Hand" VerticalAlignment="Center"
+                                                    MouseLeftButtonUp="AutoStatusPill_Click"
+                                                    ToolTip="点击快速开启/关闭整点报时自动播控">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                                            UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                                    <Ellipse x:Name="AutoStatusDot" Width="6.5" Height="6.5" Fill="#64748B" Margin="0,0,5,0"
+                                                             VerticalAlignment="Center" UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                                                    <TextBlock x:Name="TxtAutoStatus" Text="自动报时 OFF"
+                                                               Style="{StaticResource MonoNumText}" FontSize="10.5" FontWeight="Bold"
+                                                               Foreground="#CBD5E1" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Center: Countdown / 5-Beep LEDs + Next Target + Strategy Summary + Voice Bank Counter -->
+                                            <Grid Grid.Column="1" VerticalAlignment="Center" Margin="8,0,8,0"
+                                                  UseLayoutRounding="True" SnapsToDevicePixels="True">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+
+                                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <StackPanel x:Name="AutoBeepDotsPanel" Orientation="Horizontal" VerticalAlignment="Center"
+                                                                Margin="0,0,7,0" Visibility="Collapsed">
+                                                        <Ellipse x:Name="AutoBeepDot0" Width="6.5" Height="6.5" Fill="#334155" Margin="0,0,3,0"/>
+                                                        <Ellipse x:Name="AutoBeepDot1" Width="6.5" Height="6.5" Fill="#334155" Margin="0,0,3,0"/>
+                                                        <Ellipse x:Name="AutoBeepDot2" Width="6.5" Height="6.5" Fill="#334155" Margin="0,0,3,0"/>
+                                                        <Ellipse x:Name="AutoBeepDot3" Width="6.5" Height="6.5" Fill="#334155" Margin="0,0,3,0"/>
+                                                        <Ellipse x:Name="AutoBeepDot4" Width="6.5" Height="6.5" Fill="#334155" Margin="0,0,3.5,0"/>
+                                                        <Ellipse x:Name="AutoBeepDot5" Width="8" Height="8" Fill="#334155"
+                                                                 ToolTip="第 6 声高嘀（准点落 00 秒）"/>
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="TxtAutoCountdown" Text="下个整点 00:00"
+                                                               Style="{StaticResource MonoNumText}" FontSize="10.5" FontWeight="SemiBold"
+                                                               Foreground="#94A3B8" VerticalAlignment="Center" Margin="0,0,7,0"/>
+                                                </StackPanel>
+
+                                                <Border x:Name="BtnAutoNextTarget" Grid.Column="1" CornerRadius="5" Background="#252D3D"
+                                                        BorderBrush="#3F4C63" BorderThickness="1" Padding="7,2"
+                                                        Cursor="Hand" VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="196"
+                                                        MouseLeftButtonUp="BtnAutoOpenMenu_Click"
+                                                        ToolTip="点击打开「整点报时与自动节目单」二级设置（可选歌槽队列或本地文件夹）">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock x:Name="TxtAutoNextTarget" Grid.Column="0" Text="切 未选节目单"
+                                                                   FontSize="10.5" FontWeight="SemiBold" Foreground="#E2E8F0"
+                                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                        <TextBlock Grid.Column="1" Text=" ▾" FontSize="10" Foreground="#94A3B8"
+                                                                   VerticalAlignment="Center"/>
+                                                    </Grid>
+                                                </Border>
+
+                                                <Border x:Name="AutoStrategyPill" Grid.Column="2" CornerRadius="4"
+                                                        Background="#141923" BorderBrush="#2D3748" BorderThickness="1"
+                                                        Padding="6,2" Margin="6,0,0,0" Cursor="Hand" VerticalAlignment="Center"
+                                                        MouseLeftButtonUp="BtnAutoOpenMenu_Click"
+                                                        ToolTip="当前节目单播放策略与报后自然留白时长（点击修改）">
+                                                    <TextBlock x:Name="TxtAutoStrategy" Text="顺序循环·0首"
+                                                               Style="{StaticResource MonoNumText}" FontSize="10" FontWeight="Medium"
+                                                               Foreground="#94A3B8" VerticalAlignment="Center"/>
+                                                </Border>
+
+                                                <Border x:Name="AutoVoiceBankPill" Grid.Column="3" CornerRadius="4"
+                                                        Background="#143222" BorderBrush="#22C55E" BorderThickness="1"
+                                                        Padding="6,2" Margin="5,0,0,0" Cursor="Hand" VerticalAlignment="Center"
+                                                        MouseLeftButtonUp="BtnAutoOpenMenu_Click"
+                                                        ToolTip="已内置 00~23 点默认报时语音（全套就绪），可随时在「节目单」右键替换任意整点音频">
+                                                    <TextBlock x:Name="TxtAutoVoiceBank" Text="内置 24/24 ✓"
+                                                               Style="{StaticResource MonoNumText}" FontSize="10" FontWeight="SemiBold"
+                                                               Foreground="#86EFAC" VerticalAlignment="Center"/>
+                                                </Border>
+                                            </Grid>
+
+                                            <!-- Right: Next Track, Audition & Submenu Buttons -->
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button x:Name="BtnAutoNextTrack" Click="BtnAutoNextTrack_Click"
+                                                        Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                                        Background="#2A3346" BorderBrush="#475569" BorderThickness="1"
+                                                        Foreground="#CBD5E1" FontSize="10.5" FontWeight="SemiBold"
+                                                        Padding="7,2.5" Margin="0,0,5,0"
+                                                        ToolTip="一键切换至节目单下一首（支持「淡出再淡入」零混叠过渡）">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                                    CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="bd" Property="Opacity" Value="0.90"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsPressed" Value="True">
+                                                                    <Setter TargetName="bd" Property="Opacity" Value="0.72"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="下首" VerticalAlignment="Center" Margin="0,0,3.5,0"/>
+                                                        <Path Data="M 0,0.5 L 4.5,4 L 0,7.5 Z M 5.5,0.5 V 7.5"
+                                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                              StrokeThickness="1.2" Width="7.5" Height="8" Stretch="Uniform"
+                                                              VerticalAlignment="Center"/>
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button x:Name="BtnAutoTestNow" Content="试播" Click="BtnAutoTestNow_Click"
+                                                        Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                                        Background="#2A3346" BorderBrush="#475569" BorderThickness="1"
+                                                        Foreground="#E2E8F0" FontSize="10.5" FontWeight="SemiBold"
+                                                        Padding="8,2.5" Margin="0,0,5,0"
+                                                        ToolTip="立即模拟整点报时全流程（压掉原歌 → 五声嘀音+语音 → 自然留白 → 淡入切歌）">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                                    CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="bd" Property="Background" Value="#364259"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsPressed" Value="True">
+                                                                    <Setter TargetName="bd" Property="Background" Value="#1E293B"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                                <Button x:Name="BtnAutoOpenMenu" Content="节目单" Click="BtnAutoOpenMenu_Click"
+                                                        Cursor="Hand" FocusVisualStyle="{x:Null}"
+                                                        Background="#2E3648" BorderBrush="#F59E0B" BorderThickness="1"
+                                                        Foreground="#FDE68A" FontSize="10.5" FontWeight="Bold"
+                                                        Padding="8,2.5"
+                                                        ToolTip="打开「整点报时与自动节目单」设置窗口">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <Border x:Name="bd" Background="{TemplateBinding Background}"
+                                                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                                                    CornerRadius="5" Padding="{TemplateBinding Padding}">
+                                                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="bd" Property="Background" Value="#453A22"/>
+                                                                </Trigger>
+                                                                <Trigger Property="IsPressed" Value="True">
+                                                                    <Setter TargetName="bd" Property="Background" Value="#332A17"/>
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Grid>
+                                </Border>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- Row 2: Exact-Fill Whole-Slot Song Pads -->
+                        <Grid x:Name="SongPadsHostGrid" Grid.Row="2" SizeChanged="SongPadsHostGrid_SizeChanged">
+                            <ScrollViewer x:Name="SongPadsScrollViewer"
+                                          VerticalAlignment="Stretch"
+                                          VerticalScrollBarVisibility="Auto"
+                                          HorizontalScrollBarVisibility="Disabled"
+                                          Focusable="False"
+                                          FocusVisualStyle="{x:Null}"
+                                          Padding="0,0,4,0"
+                                          PreviewMouseWheel="SongPadsScrollViewer_PreviewMouseWheel">
+                                <StackPanel x:Name="SongPadsPanel"/>
+                            </ScrollViewer>
+                        </Grid>
+
+                        <!-- Row 3: Master OLED Transport Screen + Hardware Tactile Buttons -->
+                        <StackPanel Grid.Row="3" Margin="0,9,0,0">
+                            <Grid>
+                                <Border Background="#1E2B3E" CornerRadius="9" IsHitTestVisible="False">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="6" ShadowDepth="1.5" Direction="270" Color="#475569" Opacity="0.24"/>
+                                    </Border.Effect>
+                                </Border>
+                                <Border BorderBrush="#334663" BorderThickness="1" CornerRadius="9" Padding="12,8">
+                                    <Border.Background>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#243349" Offset="0.0"/>
+                                            <GradientStop Color="#1B273A" Offset="1.0"/>
+                                        </LinearGradientBrush>
+                                    </Border.Background>
+                                    <StackPanel>
+                                        <Grid Margin="0,0,0,5">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="TxtNowPlaying" Grid.Column="0" Text="当前未播放歌曲 — 点击任意槽位或按快捷键立刻播放"
+                                                       FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                            <Border x:Name="IntroCountdownBadge" Grid.Column="1" Visibility="Collapsed"
+                                                    Background="#451A03" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="5"
+                                                    Padding="8,1.5" Margin="8,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock x:Name="TxtIntroCountdown" Text="距离音乐高潮部分 00:14"
+                                                           Style="{StaticResource MonoNumText}" FontSize="12.5" FontWeight="Bold" Foreground="#FCD34D"/>
+                                            </Border>
+                                            <TextBlock x:Name="TxtNowTime" Grid.Column="2" Text="00:00 / 00:00"
+                                                       Style="{StaticResource MonoNumText}" FontSize="11.5" Foreground="#DCE6F2"
+                                                       VerticalAlignment="Center" Margin="10,0,10,0"/>
+                                            <TextBlock x:Name="TxtNowRemaining" Grid.Column="3" Text="剩余 00:00"
+                                                       Style="{StaticResource MonoNumText}" FontSize="11" Foreground="#9EB2C9"
+                                                       VerticalAlignment="Center"/>
+                                        </Grid>
+                                        <local:WaveformBar x:Name="TransportWaveform" Height="26"
+                                                           ToolTip="拖动波形跳转进度；拖动左/右边缘可无损裁剪歌曲起终点（与上方歌槽实时同步）"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <!-- Hardware Backlit Tactile Transport Controls -->
+                            <Grid Margin="0,9,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.15*"/>
+                                    <ColumnDefinition Width="1.05*"/>
+                                    <ColumnDefinition Width="0.95*"/>
+                                    <ColumnDefinition Width="1.15*"/>
+                                    <ColumnDefinition Width="1.15*"/>
+                                    <ColumnDefinition Width="1.0*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- Play / Resume -->
+                                <StackPanel Grid.Column="0" Margin="0,0,6,0">
+                                    <Button x:Name="BtnPlayPauseDeck" Style="{StaticResource TactilePlayButton}"
+                                            Height="36" FontSize="13" Padding="8,0" Focusable="False" Click="BtnPlayPauseDeck_Click"
+                                            ToolTip="仅负责播放或继续当前歌曲（不会误触发暂停；下方热键仍支持单键切换播放/暂停）">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M 2,1.5 L 10.5,6 L 2,10.5 Z"
+                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  Width="10.5" Height="11" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="TxtPlayPauseLabel" Text="播放" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Border x:Name="PlayPauseKeyBadge" Margin="0,3,0,0" Height="19" CornerRadius="4"
+                                            Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1,1,1,1.5"
+                                            Padding="5,0" Cursor="Hand"
+                                            MouseLeftButtonUp="PlayPauseKeyBadge_MouseLeftButtonUp"
+                                            ToolTip="点击自定义「播放/暂停」全局快捷键（支持键盘、鼠标侧键/中键、外设）">
+                                        <TextBlock x:Name="TxtPlayPauseKey" Text="Num0" Style="{StaticResource MonoNumText}" FontSize="10.5" Foreground="#475569"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Pause -->
+                                <StackPanel Grid.Column="1" Margin="0,0,6,0">
+                                    <Button x:Name="BtnPauseDeck" Style="{StaticResource TactilePauseButton}"
+                                            Height="36" FontSize="13" Padding="8,0" Focusable="False" Click="BtnPauseDeck_Click"
+                                            ToolTip="仅负责暂停正在播放的歌曲（点击左侧「播放/继续」恢复播放）">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M 2,1.5 H 4.6 V 10.5 H 2 Z M 7.4,1.5 H 10 V 10.5 H 7.4 Z"
+                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  Width="10" Height="10.5" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="TxtPauseLabel" Text="暂停" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+
+                                <!-- Set Start Cue (Quiet Gray Idle -> Sky Blue when Active) -->
+                                <StackPanel Grid.Column="2" Margin="0,0,6,0">
+                                    <Button x:Name="BtnSetActiveCue" Style="{StaticResource TactileGrayButton}"
+                                            Height="36" FontSize="11.5" Padding="6,0" Click="BtnSetDeckCue_Click"
+                                            ToolTip="把当前进度设为正在播放歌曲的默认开播起点（蓝色标记）">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path x:Name="IconSetActiveCue" Data="M 3,1.5 V 11 M 3,2 H 9.5 L 7.8,4.6 L 9.5,7.2 H 3"
+                                                  Stroke="#0284C7"
+                                                  StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Width="11" Height="11" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="设起点" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+
+                                <!-- Mark Intro/Chorus Cue (Quiet Gray Idle -> Amber when Active) -->
+                                <StackPanel Grid.Column="3" Margin="0,0,6,0">
+                                    <Button x:Name="BtnMarkCuePoint" Style="{StaticResource TactileGrayButton}"
+                                            Height="36" FontSize="11.5" Padding="6,0" Click="BtnMarkCuePoint_Click"
+                                            PreviewMouseRightButtonUp="BtnMarkCuePoint_RightClick"
+                                            ToolTip="左键一键标记/取消当前歌曲的前奏高潮点（橙色标记 + 倒计时提醒）；右键可更新位置或微调">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path x:Name="IconMarkCue"
+                                                  Data="M 2.5,1.5 H 9.5 V 11 L 6,8.4 L 2.5,11 Z"
+                                                  Stroke="#D97706"
+                                                  StrokeThickness="1.35" StrokeLineJoin="Round"
+                                                  Width="10.5" Height="11" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="TxtMarkCueLabel" Text="标前奏/高潮" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+
+                                <!-- Hard Stop -->
+                                <StackPanel Grid.Column="4" Margin="0,0,6,0">
+                                    <Button x:Name="BtnStopDeck" Style="{StaticResource TactileStopButton}"
+                                            Height="36" FontSize="13" Padding="8,0" Focusable="False" Click="BtnStopDeck_Click"
+                                            ToolTip="彻底停止歌曲并归零（点击下方按键标签可自定义快捷键）">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M 1.8,1.8 H 10.2 V 10.2 H 1.8 Z"
+                                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  Width="9.5" Height="9.5" Stretch="Uniform" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="停止" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Border x:Name="StopKeyBadge" Margin="0,3,0,0" Height="19" CornerRadius="4"
+                                            Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1,1,1,1.5"
+                                            Padding="5,0" Cursor="Hand"
+                                            MouseLeftButtonUp="StopKeyBadge_MouseLeftButtonUp"
+                                            ToolTip="点击自定义「停止」全局快捷键（支持键盘、鼠标侧键/中键、外设）">
+                                        <TextBlock x:Name="TxtStopKey" Text="设热键" Style="{StaticResource MonoNumText}" FontSize="10.5" Foreground="#475569"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <!-- Fade-Out Stop -->
+                                <StackPanel Grid.Column="5">
+                                    <Button x:Name="BtnFadeStop" Style="{StaticResource TactileGrayButton}"
+                                            Height="36" FontSize="11.5" Padding="6,0" Focusable="False" Click="BtnFadeStop_Click"
+                                            ToolTip="在 2.0 秒内等功率平滑渐弱并停止归零">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Path Data="M 2,2.5 L 9.5,9.5 M 4.8,9.5 H 9.5 V 4.8"
+                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                  StrokeThickness="1.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  Width="10" Height="10" Stretch="Uniform" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                            <TextBlock Text="淡出停止" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+                </ContentControl>
+            </Grid>
+
+            <!-- Footer Bar -->
+            <Border Grid.Row="2" Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="0,1,0,0" Padding="16,0">
+                <Grid>
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                        <CheckBox x:Name="ChkHotkeys" Content="启用全局快捷键" Style="{StaticResource ToggleSwitch}" Margin="0,0,18,0"
+                                  Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                        <CheckBox x:Name="ChkMinimizeToTray" Content="关闭窗口时最小化到托盘" Style="{StaticResource ToggleSwitch}"
+                                  Checked="Setting_Changed" Unchecked="Setting_Changed"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtFooterStatus" Text="再按同一首暂停/继续；切换其他歌时，上一首自动归零"
+                               FontSize="11" Foreground="#475569" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                </Grid>
+            </Border>
+
+            <!-- Floating Toast Overlay (Sibling Shadow -> Sharp Text) -->
+            <Grid x:Name="ToastOverlayWrap" Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="99" IsHitTestVisible="False"
+                  VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,68,0,0" MaxWidth="680"
+                  Visibility="Collapsed" Opacity="0">
+                <Border Background="#182A24" CornerRadius="12" IsHitTestVisible="False">
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="18" ShadowDepth="5" Direction="270" Color="#0F172A" Opacity="0.32"/>
+                    </Border.Effect>
+                </Border>
+                <Border x:Name="ToastOverlay"
+                        CornerRadius="12" Background="#1F362E" BorderBrush="#16A34A" BorderThickness="1.5"
+                        Padding="18,11">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="ToastIconBadge" Width="30" Height="30" CornerRadius="15" Background="#16A34A" Margin="0,0,12,0">
+                            <TextBlock x:Name="TxtToastIcon" Text="✓" FontSize="15" FontWeight="Bold" Foreground="#FFFFFF"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtToastTitle" Text="" FontSize="13" FontWeight="SemiBold" Foreground="#F0FDFA"/>
+                            <TextBlock x:Name="TxtToastDesc" Text="" FontSize="11" Foreground="#A7F3D0" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Grid>
+    </Border>
+</Window>

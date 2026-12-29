@@ -1,0 +1,31 @@
+# Build outputs & caches
+build-obj/
+dist/
+release/
+app/obj/
+app/bin/
+_rollback_*/
+*.obj
+*.lib
+*.exp
+*.pdb
+*.tmp
+
+# Visual Studio / Editor user files
+.vs/
+*.user
+*.suo
+*.sln.docstates
+
+# Certificates & private keys
+*.cer
+*.pfx
+*.p12
+*.key
+*.pem
+
+# Runtime user data & logs
+Recordings/
+TimeSignals/
+config.xml
+*.log
