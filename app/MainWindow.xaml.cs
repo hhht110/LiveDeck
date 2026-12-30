@@ -67,6 +67,8 @@ namespace LiveDeck
             public TextBlock TxtTotalTime;
             public System.Windows.Controls.Button BtnMarkCue;
             public System.Windows.Controls.Button BtnSetCue;
+            public System.Windows.Controls.Button BtnQueue;
+            public TextBlock TxtQueue;
             public System.Windows.Controls.Button BtnPfl;
             public TextBlock TxtPfl;
             public System.Windows.Shapes.Path IconPflArch;
@@ -287,6 +289,18 @@ namespace LiveDeck
         private static readonly SolidColorBrush BrushAutoNextIdleBg;
         private static readonly SolidColorBrush BrushAutoNextIdleBorder;
         private static readonly SolidColorBrush BrushAutoNextIdleFg;
+        private static readonly SolidColorBrush BrushQueueLitBg;
+        private static readonly SolidColorBrush BrushQueueLitBorder;
+        private static readonly SolidColorBrush BrushQueueLitText;
+        private static readonly SolidColorBrush BrushQueueBadgeBg;
+        private static readonly SolidColorBrush BrushQueueRowBg;
+        private static readonly SolidColorBrush BrushQueueRowBorder;
+        private static readonly SolidColorBrush BrushQueueRowFileBg;
+        private static readonly SolidColorBrush BrushQueueRowFileBorder;
+        private static readonly SolidColorBrush BrushQueueRowFileText;
+        private static readonly SolidColorBrush BrushDragActiveLine;
+        private static readonly SolidColorBrush BrushDragNoopLine;
+        private static readonly SolidColorBrush BrushDragNoopTagBg;
 
         private static Color BlendColor(Color baseColor, Color tint, double amount)
         {
@@ -556,6 +570,18 @@ namespace LiveDeck
             BrushIntroActiveBorder = FreezeBrush(Color.FromRgb(217, 119, 6));
             BrushIntroActiveText = FreezeBrush(Color.FromRgb(180, 83, 9));
             BrushIntroIdleIcon = FreezeBrush(Color.FromRgb(217, 119, 6));
+            BrushQueueLitBg = FreezeBrush(Color.FromRgb(239, 246, 255));
+            BrushQueueLitBorder = FreezeBrush(Color.FromRgb(59, 130, 246));
+            BrushQueueLitText = FreezeBrush(Color.FromRgb(29, 78, 216));
+            BrushQueueBadgeBg = FreezeBrush(Color.FromRgb(37, 99, 235));
+            BrushQueueRowBg = FreezeBrush(Color.FromRgb(248, 250, 252));
+            BrushQueueRowBorder = FreezeBrush(Color.FromRgb(220, 227, 237));
+            BrushQueueRowFileBg = FreezeBrush(Color.FromRgb(236, 253, 245));
+            BrushQueueRowFileBorder = FreezeBrush(Color.FromRgb(134, 239, 172));
+            BrushQueueRowFileText = FreezeBrush(Color.FromRgb(22, 101, 52));
+            BrushDragActiveLine = FreezeBrush(Color.FromRgb(37, 99, 235));
+            BrushDragNoopLine = FreezeBrush(Color.FromRgb(100, 116, 139));
+            BrushDragNoopTagBg = FreezeBrush(Color.FromRgb(71, 85, 105));
             BrushIntroRedBg = FreezeBrush(Color.FromRgb(127, 29, 29));
             BrushIntroRedBorder = FreezeBrush(Color.FromRgb(239, 68, 68));
             BrushIntroRedText = FreezeBrush(Color.FromRgb(254, 202, 202));
@@ -874,6 +900,43 @@ namespace LiveDeck
         // v4.0 Broadcast Automation & Hourly Time Signal state machine
         private const int SpecialSlotTimeSignal = -2;
         private const int SpecialSlotFolderTrack = -3;
+        private const int SpecialSlotQueueFile = -4;
+        private sealed class PlayQueueItem
+        {
+            public int SlotIndex = -1; // >=0 means linked to a song slot; -1 means standalone local file
+            public string FilePath = string.Empty;
+            public string DisplayName = string.Empty;
+            public int DurationMs;
+        }
+        private readonly List<PlayQueueItem> _playQueue = new List<PlayQueueItem>();
+        private int _preQueueDeckPlayMode = 1; // 0=SingleStop, 1=SingleLoop, 2=ListAuto
+        private bool _isProgrammaticPlayModeChange;
+        private bool _restorePlayQueueTriggerOnMouseUp;
+        private bool _restoreRoutingTriggerOnMouseUp;
+        private bool _restoreHistoryTriggerOnMouseUp;
+
+        // Main song-pad drag-reorder state
+        private int _padDragSourceSlot = -1;
+        private System.Windows.Point _padDragStartPt;
+        private bool _isPadDragging;
+        private bool _padDragJustCompleted;
+        private int _padDragTargetDestSlot = -1;
+        private int _padDragTargetGapIdx = -1;
+        private DispatcherTimer _padDragAutoScrollTimer;
+
+        // PlayQueuePopup row drag-reorder state
+        private int _queueDragSourceIdx = -1;
+        private System.Windows.Point _queueDragStartPt;
+        private bool _isQueueDragging;
+        private int _queueDragTargetGapIdx = -1;
+        private int _queueDragTargetDestIdx = -1;
+        private DispatcherTimer _queueDragAutoScrollTimer;
+        private string _activeQueueFilePath = string.Empty;
+        private string _activeQueueTrackName = string.Empty;
+        private int _activeQueueFileDurMs;
+        private int _activeQueueFileInstanceId;
+        private int _activeQueueFileCrossfadedId = -1;
+        private bool _queueFileAdvancePending;
         private enum AutoBroadcastPhase { Idle, PreparingTimeSignal, AiringTimeSignal, BreathingGap, PlayingProgramQueue }
         private AutoBroadcastPhase _autoPhase = AutoBroadcastPhase.Idle;
         private int _autoTargetHour;
@@ -899,7 +962,7 @@ namespace LiveDeck
         private string _autoCurrentClipStageLabel = string.Empty;
         private string _autoCurrentClipNowPlaying = string.Empty;
         private const int SequentialBreathGapMs = 120;
-        private enum PendingTransitionKind { Slot, AutoNextProgramTrack }
+        private enum PendingTransitionKind { Slot, AutoNextProgramTrack, PlayQueueNext }
         private sealed class PendingDeckTransition
         {
             public PendingTransitionKind Kind;
@@ -989,7 +1052,8 @@ namespace LiveDeck
             ChkHotkeys.IsChecked = _settings.HotkeysEnabled;
             ChkMinimizeToTray.IsChecked = _settings.MinimizeToTray;
             ChkAutoSwitchMic.IsChecked = _settings.AutoSwitchDefaultMic;
-            SetDeckPlayModeRadio(_settings.DeckPlayMode);
+            _preQueueDeckPlayMode = (_settings.DeckPlayMode >= 0 && _settings.DeckPlayMode <= 2) ? _settings.DeckPlayMode : 1;
+            SetDeckPlayModeRadio(_preQueueDeckPlayMode);
             ChkLoudnessNorm.IsChecked = _settings.LoudnessNormEnabled;
             ChkCrossfade.IsChecked = _settings.CrossfadeEnabled;
             SldCrossfadeSec.Value = Math.Max(1.0, Math.Min(4.0, _settings.CrossfadeSeconds));
@@ -1040,7 +1104,8 @@ namespace LiveDeck
             PushEqParamsToEngine();
             PushMonitorParamsToEngine();
             AudioEngineNative.MMM_SetMonitorFollowDuck(_settings.MonitorFollowDuck ? 1 : 0);
-            AudioEngineNative.MMM_DeckSetLoop(_settings.DeckPlayMode == 1 ? 1 : 0);
+            AudioEngineNative.MMM_DeckSetLoop(_preQueueDeckPlayMode == 1 ? 1 : 0);
+            UpdatePlayQueueVisuals();
 
             SnapshotOriginalPhysicalMic();
 
@@ -1271,6 +1336,8 @@ namespace LiveDeck
 
             if (_meterTimer != null) _meterTimer.Stop();
             if (_toastTimer != null) _toastTimer.Stop();
+            if (_padDragAutoScrollTimer != null) _padDragAutoScrollTimer.Stop();
+            if (_queueDragAutoScrollTimer != null) _queueDragAutoScrollTimer.Stop();
             if (_hotkeys != null) _hotkeys.Dispose();
             if (_eqWindow != null)
             {
@@ -1299,10 +1366,16 @@ namespace LiveDeck
         private void Window_Deactivated(object sender, EventArgs e)
         {
             if (_captureKind != HotkeyCaptureKind.None) EndHotkeyCapture();
+            if (_isPadDragging) FinishPadDrag(commit: false);
+            else _padDragSourceSlot = -1;
+            if (_isQueueDragging) FinishQueueDrag(commit: false);
+            else _queueDragSourceIdx = -1;
             if (PopupAudioRouting != null && PopupAudioRouting.IsOpen)
                 PopupAudioRouting.IsOpen = false;
             if (PopupPlayHistory != null && PopupPlayHistory.IsOpen)
                 PopupPlayHistory.IsOpen = false;
+            if (PlayQueuePopup != null && PlayQueuePopup.IsOpen)
+                PlayQueuePopup.IsOpen = false;
             ReleaseCoughMute(false);
         }
 
@@ -1312,6 +1385,8 @@ namespace LiveDeck
                 PopupAudioRouting.IsOpen = false;
             if (PopupPlayHistory != null && PopupPlayHistory.IsOpen)
                 PopupPlayHistory.IsOpen = false;
+            if (PlayQueuePopup != null && PlayQueuePopup.IsOpen)
+                PlayQueuePopup.IsOpen = false;
         }
 
         // =================== Hotkeys ===================
@@ -1340,8 +1415,9 @@ namespace LiveDeck
         {
             bool isSongSlot = (_lastActiveSlot >= 0);
             bool isFolderTrack = (_lastDeckNativeSlot == SpecialSlotFolderTrack);
+            bool isQueueFile = (_lastDeckNativeSlot == SpecialSlotQueueFile);
             bool isTimeSignal = (_lastDeckNativeSlot == SpecialSlotTimeSignal);
-            bool canPause = isSongSlot || isFolderTrack;
+            bool canPause = isSongSlot || isFolderTrack || isQueueFile;
             if (BtnPlayPauseDeck != null)
             {
                 if (TxtPlayPauseLabel != null) TxtPlayPauseLabel.Text = (canPause && _lastDeckPaused) ? "继续" : "播放";
@@ -1361,7 +1437,7 @@ namespace LiveDeck
 
         private void UpdateTransportLampStates(bool isFadingOut)
         {
-            bool hasActive = (_lastActiveSlot >= 0 || _lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotTimeSignal);
+            bool hasActive = (_lastActiveSlot >= 0 || _lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile || _lastDeckNativeSlot == SpecialSlotTimeSignal);
             bool isPlaying = hasActive && !_lastDeckPaused && !isFadingOut;
             bool isPaused = hasActive && _lastDeckPaused;
             bool isStopped = !hasActive;
@@ -2072,6 +2148,22 @@ namespace LiveDeck
 
         private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
         {
+            Key rawKey = (e.Key == Key.System) ? e.SystemKey : e.Key;
+            if (rawKey == Key.Escape)
+            {
+                if (_isPadDragging)
+                {
+                    FinishPadDrag(commit: false);
+                    e.Handled = true;
+                    return;
+                }
+                if (_isQueueDragging)
+                {
+                    FinishQueueDrag(commit: false);
+                    e.Handled = true;
+                    return;
+                }
+            }
             if (_captureKind == HotkeyCaptureKind.None)
             {
                 if (unchecked(Environment.TickCount - (int)_lastCaptureTickMs) >= 0 &&
@@ -2083,7 +2175,7 @@ namespace LiveDeck
             }
             e.Handled = true;
 
-            Key key = (e.Key == Key.System) ? e.SystemKey : e.Key;
+            Key key = rawKey;
             if (key == Key.Escape)
             {
                 EndHotkeyCapture();
@@ -2148,6 +2240,7 @@ namespace LiveDeck
 
         private void RebuildSongPads()
         {
+            if (!_isPadDragging) _padDragSourceSlot = -1;
             int savedTopSlot = SongPadsScrollViewer != null
                 ? (int)Math.Round(SongPadsScrollViewer.VerticalOffset / CurrentPadPitch)
                 : 0;
@@ -2171,6 +2264,7 @@ namespace LiveDeck
             BtnAddSlot.IsEnabled = _settings.SongSlots.Count < 20;
             UpdatePadKeyLabels();
             UpdatePadHighlights(_lastActiveSlot, _lastDeckPaused, _lastDeckPosMs, _lastDeckDurMs);
+            UpdatePlayQueueVisuals();
 
             Dispatcher.BeginInvoke(new Action(() =>
             {
@@ -2201,9 +2295,9 @@ namespace LiveDeck
         {
             TransportWaveform.SeekPreview += ratio =>
             {
-                if (_lastDeckNativeSlot == SpecialSlotFolderTrack)
+                if (_lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile)
                 {
-                    int fDurMs = _lastDeckDurMs > 0 ? _lastDeckDurMs : _autoFolderDurMs;
+                    int fDurMs = _lastDeckDurMs > 0 ? _lastDeckDurMs : (_lastDeckNativeSlot == SpecialSlotQueueFile ? _activeQueueFileDurMs : _autoFolderDurMs);
                     if (fDurMs <= 0) return;
                     int fTargetMs = (int)Math.Round(ratio * fDurMs);
                     TxtNowTime.Text = string.Format("{0} / {1}", FormatMs(fTargetMs), FormatMs(fDurMs));
@@ -2226,14 +2320,14 @@ namespace LiveDeck
             };
             TransportWaveform.SeekCommitted += ratio =>
             {
-                if (_lastDeckNativeSlot == SpecialSlotFolderTrack)
+                if (_lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile)
                 {
-                    int fDurMs = _lastDeckDurMs > 0 ? _lastDeckDurMs : _autoFolderDurMs;
+                    int fDurMs = _lastDeckDurMs > 0 ? _lastDeckDurMs : (_lastDeckNativeSlot == SpecialSlotQueueFile ? _activeQueueFileDurMs : _autoFolderDurMs);
                     if (fDurMs <= 0) return;
                     int fTargetMs = Math.Max(0, Math.Min(fDurMs > 100 ? fDurMs - 50 : fDurMs, (int)Math.Round(ratio * fDurMs)));
                     AudioEngineNative.MMM_DeckSeek(fTargetMs);
                     _lastDeckPosMs = fTargetMs;
-                    TxtFooterStatus.Text = string.Format("已跳转节目单：{0}", FormatMs(fTargetMs));
+                    TxtFooterStatus.Text = string.Format(_lastDeckNativeSlot == SpecialSlotQueueFile ? "已跳转待播曲目：{0}" : "已跳转节目单：{0}", FormatMs(fTargetMs));
                     return;
                 }
                 if (_lastActiveSlot < 0 || _lastActiveSlot >= _settings.SongSlots.Count) return;
@@ -2617,8 +2711,25 @@ namespace LiveDeck
                 VerticalAlignment = hasFile ? VerticalAlignment.Stretch : VerticalAlignment.Center,
                 Cursor = System.Windows.Input.Cursors.Hand
             };
+            topZone.MouseLeftButtonDown += (s, e) =>
+            {
+                _padDragJustCompleted = false;
+                if (IsClickInsideControl(e.OriginalSource as DependencyObject, topZone))
+                {
+                    _padDragSourceSlot = -1;
+                    return;
+                }
+                _padDragSourceSlot = slotIndex;
+                _padDragStartPt = SongPadsHostGrid != null ? e.GetPosition(SongPadsHostGrid) : e.GetPosition(this);
+            };
             topZone.MouseLeftButtonUp += (s, e) =>
             {
+                if (_isPadDragging || _padDragJustCompleted)
+                {
+                    _padDragJustCompleted = false;
+                    return;
+                }
+                _padDragSourceSlot = -1;
                 if (IsClickInsideControl(e.OriginalSource as DependencyObject, topZone)) return;
                 TriggerSlot(slotIndex, forceRestart: false);
             };
@@ -2723,7 +2834,7 @@ namespace LiveDeck
             var subRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Margin = new Thickness(0, 2, 0, 0) };
             var txtState = new TextBlock
             {
-                Text = hasFile ? "就绪 · 点击上半区播放/暂停" : "支持 MP3 / WAV / FLAC / M4A / AAC",
+                Text = hasFile ? "就绪 · 点击上半区播放/暂停 · 拖动可排序" : "支持 MP3 / WAV / FLAC / M4A / AAC",
                 FontSize = 11,
                 Foreground = BrushTextIdle,
                 VerticalAlignment = VerticalAlignment.Center
@@ -2855,12 +2966,65 @@ namespace LiveDeck
             Grid.SetColumn(textStack, 1);
             contentGrid.Children.Add(textStack);
 
-            // Right: Tactile hardware vector-icon buttons (headphones 预听, ⇄ 换歌, red ✕)
+            // Right: Tactile hardware vector-icon buttons (排队, headphones 预听, ⇄ 换歌, red ✕)
             var btnStack = new StackPanel
             {
                 Orientation = System.Windows.Controls.Orientation.Horizontal,
                 VerticalAlignment = VerticalAlignment.Center
             };
+
+            var txtQueue = new TextBlock
+            {
+                Text = "排队",
+                FontSize = 11,
+                FontWeight = FontWeights.Medium,
+                Foreground = BrushTextLight,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            var btnQueue = new System.Windows.Controls.Button
+            {
+                Content = txtQueue,
+                Style = (Style)FindResource("TactileGrayButton"),
+                Padding = new Thickness(7, 3, 7, 3),
+                Margin = new Thickness(0, 0, 5, 0),
+                ToolTip = "左键加入/移出待播队列（加歌后自动亮起右上角「队列连播」）；右键可插队到下一首",
+                Visibility = hasFile ? Visibility.Visible : Visibility.Collapsed
+            };
+            btnQueue.Click += (s, e) => ToggleSlotInPlayQueue(slotIndex);
+            var qMenu = new System.Windows.Controls.ContextMenu();
+            qMenu.Opened += (s, e) =>
+            {
+                qMenu.Items.Clear();
+                bool hasSlotFile = slotIndex >= 0 && slotIndex < _settings.SongSlots.Count &&
+                                   !string.IsNullOrEmpty(_settings.SongSlots[slotIndex].FilePath) &&
+                                   File.Exists(_settings.SongSlots[slotIndex].FilePath);
+                int qPos = FindSlotInPlayQueue(slotIndex);
+                if (hasSlotFile)
+                {
+                    var miNext = new System.Windows.Controls.MenuItem { Header = "插队到下一首播放" };
+                    miNext.Click += (s2, e2) => EnqueueSlotToPlayQueue(slotIndex, insertFront: true);
+                    qMenu.Items.Add(miNext);
+
+                    var miTail = new System.Windows.Controls.MenuItem { Header = "加入待播队列尾部" };
+                    miTail.Click += (s2, e2) => EnqueueSlotToPlayQueue(slotIndex, insertFront: false);
+                    qMenu.Items.Add(miTail);
+
+                    if (qPos >= 0)
+                    {
+                        var miRm = new System.Windows.Controls.MenuItem { Header = string.Format("移出待播队列（当前排第 {0}）", qPos + 1) };
+                        miRm.Click += (s2, e2) => RemoveSlotFromPlayQueue(slotIndex, announce: true);
+                        qMenu.Items.Add(miRm);
+                    }
+                    qMenu.Items.Add(new Separator());
+                }
+                var miOpen = new System.Windows.Controls.MenuItem { Header = string.Format("打开待播队列管理（当前 {0} 首）...", _playQueue.Count) };
+                miOpen.Click += (s2, e2) => OpenPlayQueuePopup();
+                qMenu.Items.Add(miOpen);
+            };
+            btnQueue.ContextMenu = qMenu;
+            topZone.ContextMenu = qMenu;
+            refs.BtnQueue = btnQueue;
+            refs.TxtQueue = txtQueue;
 
             System.Windows.Shapes.Path pflArch, pflCups;
             var pflIcon = CreateHeadphoneIcon(BrushIconDark, out pflArch, out pflCups);
@@ -2928,6 +3092,7 @@ namespace LiveDeck
             };
             btnClear.Click += (s, e) => ClearSlot(slotIndex);
 
+            btnStack.Children.Add(btnQueue);
             btnStack.Children.Add(btnPfl);
             btnStack.Children.Add(btnPick);
             btnStack.Children.Add(btnClear);
@@ -3561,6 +3726,10 @@ namespace LiveDeck
             {
                 CancelAutoBroadcastFlow(keepPlayingQueue: false);
             }
+            if (!_autoSuppressManualCancel)
+            {
+                ConsumeSlotIfInPlayQueue(slotIndex);
+            }
 
             int safeStartMs = Math.Max(0, startMs);
             if (slotIndex != _lastActiveSlot)
@@ -3624,6 +3793,13 @@ namespace LiveDeck
             _lastActiveSlot = slotIndex;
             _lastDeckNativeSlot = slotIndex;
             _wasSpecialSlotPlaying = false;
+            _queueFileAdvancePending = false;
+            _autoFolderAdvancePending = false;
+            _autoAdvanceOnEofPending = false;
+            _eofNextSlotToPlay = -1;
+            _activeQueueFilePath = string.Empty;
+            _activeQueueTrackName = string.Empty;
+            _activeQueueFileDurMs = 0;
             _lastPlayedSlot = slotIndex;
             _lastDeckPaused = false;
             _lastIsFadingOut = false;
@@ -3815,6 +3991,7 @@ namespace LiveDeck
                 target.DurationMs = durMs;
                 _settings.RecallTrackMeta(target);
                 _waveformCache.Remove(targetIdx);
+                SyncPlayQueueSlotReplaced(targetIdx);
                 updatedIndices.Add(targetIdx);
             }
 
@@ -3964,6 +4141,7 @@ namespace LiveDeck
                     else if (_pendingTransition.SlotIndex > slotIndex) _pendingTransition.SlotIndex--;
                 }
                 RemapBroadcastSlotQueue(slotIndex, slotRemoved: true);
+                RemapPlayQueueAfterSlotChange(slotIndex, slotRemoved: true);
 
                 TrimTrailingEmptySlots();
                 _waveformCache.Clear();
@@ -4012,6 +4190,7 @@ namespace LiveDeck
             slot.WaveformFileSize = 0;
             _waveformCache.Remove(slotIndex);
             RemapBroadcastSlotQueue(slotIndex, slotRemoved: false);
+            RemapPlayQueueAfterSlotChange(slotIndex, slotRemoved: false);
             bool trimmed = TrimTrailingEmptySlots();
             SaveSettings();
             RebuildSongPads();
@@ -4151,6 +4330,7 @@ namespace LiveDeck
             _waveformCache.Remove(last);
             _settings.SongSlots.RemoveAt(last);
             RemapBroadcastSlotQueue(last, slotRemoved: true);
+            RemapPlayQueueAfterSlotChange(last, slotRemoved: true);
             SaveSettings();
             RebuildSongPads();
             RegisterHotkeysIfEnabled();
@@ -4217,6 +4397,10 @@ namespace LiveDeck
             {
                 TxtFooterStatus.Text = "调音台已停止，请先点击左下角「启动调音台」（预听功能仍可独立使用）";
                 return;
+            }
+            if (!_autoSuppressManualCancel)
+            {
+                ConsumeSlotIfInPlayQueue(slotIndex);
             }
 
             int startMs = Math.Max(0, slot.StartPositionMs);
@@ -4316,6 +4500,19 @@ namespace LiveDeck
         private void SongPadsScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
         {
             if (SongPadsScrollViewer == null || e.Delta == 0) return;
+            if (_isPadDragging)
+            {
+                double nextY = SongPadsScrollViewer.VerticalOffset - (e.Delta / 120.0) * 44.0;
+                if (nextY < 0) nextY = 0;
+                if (nextY > SongPadsScrollViewer.ScrollableHeight) nextY = SongPadsScrollViewer.ScrollableHeight;
+                SongPadsScrollViewer.ScrollToVerticalOffset(nextY);
+                if (SongPadsHostGrid != null)
+                {
+                    UpdatePadDragVisual(Mouse.GetPosition(SongPadsHostGrid));
+                }
+                e.Handled = true;
+                return;
+            }
             int visibleSlots = GetVisibleSlotCount();
             int maxTop = Math.Max(0, _padUis.Count - visibleSlots);
             if (maxTop <= 0) return;
@@ -4358,6 +4555,13 @@ namespace LiveDeck
             _lastActiveSlot = -1;
             _lastDeckNativeSlot = -1;
             _wasSpecialSlotPlaying = false;
+            _queueFileAdvancePending = false;
+            _autoFolderAdvancePending = false;
+            _autoAdvanceOnEofPending = false;
+            _eofNextSlotToPlay = -1;
+            _activeQueueFilePath = string.Empty;
+            _activeQueueTrackName = string.Empty;
+            _activeQueueFileDurMs = 0;
             _autoPrepGen++;
             _autoPendingBroadcastSteps.Clear();
             _autoCurrentClipStageLabel = string.Empty;
@@ -4376,6 +4580,7 @@ namespace LiveDeck
             TransportWaveform.Peaks = null;
             TransportWaveform.SetState(0, 0, false, false, false, 0.0);
             UpdateSignalFlowDisplay();
+            UpdatePlayQueueVisuals();
         }
 
         private void TogglePlayPauseDeck()
@@ -4385,7 +4590,7 @@ namespace LiveDeck
                 TxtFooterStatus.Text = "正在播报整点报时，点击「停止」或「淡出停止」可中止";
                 return;
             }
-            if (_lastDeckNativeSlot == SpecialSlotFolderTrack)
+            if (_lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile)
             {
                 if (_lastDeckPaused) ResumeActiveSlot();
                 else PauseActiveSlot();
@@ -4394,6 +4599,11 @@ namespace LiveDeck
             if (_lastActiveSlot >= 0)
             {
                 TriggerSlot(_lastActiveSlot, forceRestart: false);
+                return;
+            }
+            if (GetSelectedDeckPlayMode() == 3 && _playQueue.Count > 0)
+            {
+                StartNextPlayQueueItem(useFadeIn: false);
                 return;
             }
 
@@ -4424,14 +4634,16 @@ namespace LiveDeck
         private void PauseActiveSlot()
         {
             ClearPendingTransition();
-            if (_lastDeckNativeSlot == SpecialSlotFolderTrack)
+            if (_lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile)
             {
                 if (_lastDeckPaused) return;
                 AudioEngineNative.MMM_DeckSetPaused(1);
                 _lastDeckPaused = true;
                 UpdateStopHotkeyLabel();
                 UpdateSignalFlowDisplay();
-                TxtFooterStatus.Text = string.Format("已暂停节目单曲目：{0}（点「继续」或按播停键恢复）", _autoActiveFolderTrackName);
+                TxtFooterStatus.Text = _lastDeckNativeSlot == SpecialSlotQueueFile
+                    ? string.Format("已暂停待播曲目：{0}（点「继续」或按播停键恢复）", _activeQueueTrackName)
+                    : string.Format("已暂停节目单曲目：{0}（点「继续」或按播停键恢复）", _autoActiveFolderTrackName);
                 return;
             }
             if (_lastActiveSlot < 0 || _lastActiveSlot >= _settings.SongSlots.Count || _lastDeckPaused) return;
@@ -4451,14 +4663,16 @@ namespace LiveDeck
 
         private void ResumeActiveSlot()
         {
-            if (_lastDeckNativeSlot == SpecialSlotFolderTrack)
+            if (_lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile)
             {
                 if (!_lastDeckPaused) return;
                 AudioEngineNative.MMM_DeckSetPaused(0);
                 _lastDeckPaused = false;
                 UpdateStopHotkeyLabel();
                 UpdateSignalFlowDisplay();
-                TxtFooterStatus.Text = string.Format("继续播放节目单曲目：{0}", _autoActiveFolderTrackName);
+                TxtFooterStatus.Text = _lastDeckNativeSlot == SpecialSlotQueueFile
+                    ? string.Format("继续播放待播曲目：{0}", _activeQueueTrackName)
+                    : string.Format("继续播放节目单曲目：{0}", _autoActiveFolderTrackName);
                 return;
             }
             if (_lastActiveSlot < 0 || _lastActiveSlot >= _settings.SongSlots.Count || !_lastDeckPaused) return;
@@ -4483,10 +4697,12 @@ namespace LiveDeck
                 TxtFooterStatus.Text = "正在播报整点报时，点击「停止」或「淡出停止」可中止";
                 return;
             }
-            if (_lastDeckNativeSlot == SpecialSlotFolderTrack)
+            if (_lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile)
             {
                 if (_lastDeckPaused) ResumeActiveSlot();
-                else TxtFooterStatus.Text = string.Format("正在连播节目单曲目：{0}（点击右侧「暂停」按钮可暂停）", _autoActiveFolderTrackName);
+                else TxtFooterStatus.Text = _lastDeckNativeSlot == SpecialSlotQueueFile
+                    ? string.Format("正在队列连播：{0}（点击右侧「暂停」按钮可暂停）", _activeQueueTrackName)
+                    : string.Format("正在连播节目单曲目：{0}（点击右侧「暂停」按钮可暂停）", _autoActiveFolderTrackName);
                 return;
             }
             if (_lastActiveSlot >= 0)
@@ -4501,6 +4717,11 @@ namespace LiveDeck
                     TxtFooterStatus.Text = string.Format("正在播放 [{0:00}] {1}（点击右侧「暂停」按钮可暂停）",
                         _lastActiveSlot + 1, _settings.SongSlots[_lastActiveSlot].DisplayName);
                 }
+                return;
+            }
+            if (GetSelectedDeckPlayMode() == 3 && _playQueue.Count > 0)
+            {
+                StartNextPlayQueueItem(useFadeIn: false);
                 return;
             }
 
@@ -4528,7 +4749,7 @@ namespace LiveDeck
                 TxtFooterStatus.Text = "整点报时不支持暂停，点击「停止」或「淡出停止」可中止";
                 return;
             }
-            if (_lastDeckNativeSlot == SpecialSlotFolderTrack)
+            if (_lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile)
             {
                 if (!_lastDeckPaused) PauseActiveSlot();
                 else TxtFooterStatus.Text = "当前已暂停（点击左侧「继续」恢复播放）";
@@ -4575,15 +4796,25 @@ namespace LiveDeck
         {
             if (RbPlaySingleLoop != null && RbPlaySingleLoop.IsChecked == true) return 1;
             if (RbPlayListAuto != null && RbPlayListAuto.IsChecked == true) return 2;
+            if (RbPlayQueue != null && RbPlayQueue.IsChecked == true) return 3;
             return 0;
         }
 
         private void SetDeckPlayModeRadio(int mode)
         {
             if (RbPlaySingleStop == null || RbPlaySingleLoop == null || RbPlayListAuto == null) return;
-            RbPlaySingleStop.IsChecked = (mode == 0);
-            RbPlaySingleLoop.IsChecked = (mode == 1);
-            RbPlayListAuto.IsChecked = (mode == 2);
+            _isProgrammaticPlayModeChange = true;
+            try
+            {
+                RbPlaySingleStop.IsChecked = (mode == 0);
+                RbPlaySingleLoop.IsChecked = (mode == 1);
+                RbPlayListAuto.IsChecked = (mode == 2);
+                if (RbPlayQueue != null) RbPlayQueue.IsChecked = (mode == 3);
+            }
+            finally
+            {
+                _isProgrammaticPlayModeChange = false;
+            }
         }
 
         private float GetEffectiveTrackGain(SongSlotConfig slot)
@@ -4612,7 +4843,7 @@ namespace LiveDeck
 
         private bool HasAudibleOutgoingDeck()
         {
-            bool hasActive = (_lastActiveSlot >= 0 || _lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotTimeSignal);
+            bool hasActive = (_lastActiveSlot >= 0 || _lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile || _lastDeckNativeSlot == SpecialSlotTimeSignal);
             return hasActive && !_lastDeckPaused && !_lastDeckDuckAutoPaused;
         }
 
@@ -4635,6 +4866,10 @@ namespace LiveDeck
             if (pending.Kind == PendingTransitionKind.AutoNextProgramTrack)
             {
                 StartNextProgramTrack(useFadeIn: true, overrideFadeInMs: pending.FadeInMs);
+            }
+            else if (pending.Kind == PendingTransitionKind.PlayQueueNext)
+            {
+                StartNextPlayQueueItem(useFadeIn: true, overrideFadeInMs: pending.FadeInMs);
             }
             else if (pending.Kind == PendingTransitionKind.Slot)
             {
@@ -4660,12 +4895,1309 @@ namespace LiveDeck
 
         private void DeckPlayMode_Checked(object sender, RoutedEventArgs e)
         {
-            if (_isInitializing) return;
+            if (_isInitializing || _isProgrammaticPlayModeChange) return;
             int mode = GetSelectedDeckPlayMode();
+            if (mode == 3)
+            {
+                if (_playQueue.Count == 0)
+                {
+                    SetDeckPlayModeRadio(_preQueueDeckPlayMode);
+                    AudioEngineNative.MMM_DeckSetLoop(_preQueueDeckPlayMode == 1 ? 1 : 0);
+                    UpdatePlayQueueVisuals();
+                    return;
+                }
+                AudioEngineNative.MMM_DeckSetLoop(0);
+                UpdatePlayQueueVisuals();
+                TxtFooterStatus.Text = string.Format("已切回「队列连播」（待播 {0} 首，播完自动恢复{1}）", _playQueue.Count, FormatDeckPlayModeName(_preQueueDeckPlayMode));
+                return;
+            }
+            _preQueueDeckPlayMode = mode;
             AudioEngineNative.MMM_DeckSetLoop(mode == 1 ? 1 : 0);
+            UpdatePlayQueueVisuals();
             SaveSettings();
-            string label = mode == 1 ? "单曲循环" : (mode == 2 ? "列表连播" : "单曲停");
-            TxtFooterStatus.Text = "播控模式已切换为：" + label;
+            if (_playQueue.Count > 0)
+            {
+                TxtFooterStatus.Text = string.Format("已恢复为「{0}」（待播队列剩余 {1} 首已暂存，点右上角「队列({1})」可随时续播）",
+                    FormatDeckPlayModeName(mode), _playQueue.Count);
+            }
+            else
+            {
+                TxtFooterStatus.Text = "播控模式已切换为：" + FormatDeckPlayModeName(mode);
+            }
+        }
+
+        private static string FormatDeckPlayModeName(int mode)
+        {
+            return mode == 1 ? "单曲循环" : (mode == 2 ? "列表连播" : "单曲停");
+        }
+
+        private static readonly string[] QueueSupportedExts = { ".mp3", ".wav", ".flac", ".m4a", ".aac", ".wma", ".ogg", ".mp4" };
+
+        private int FindSlotInPlayQueue(int slotIndex)
+        {
+            for (int i = 0; i < _playQueue.Count; i++)
+            {
+                if (_playQueue[i].SlotIndex == slotIndex) return i;
+            }
+            return -1;
+        }
+
+        private void ActivateQueueModeIfNeeded()
+        {
+            int cur = GetSelectedDeckPlayMode();
+            if (cur != 3)
+            {
+                _preQueueDeckPlayMode = (cur >= 0 && cur <= 2) ? cur : 1;
+                SetDeckPlayModeRadio(3);
+            }
+            AudioEngineNative.MMM_DeckSetLoop(0);
+        }
+
+        private void RestorePreQueuePlayModeIfEmpty()
+        {
+            if (_playQueue.Count > 0) return;
+            if (GetSelectedDeckPlayMode() == 3)
+            {
+                int restore = (_preQueueDeckPlayMode >= 0 && _preQueueDeckPlayMode <= 2) ? _preQueueDeckPlayMode : 1;
+                SetDeckPlayModeRadio(restore);
+                AudioEngineNative.MMM_DeckSetLoop(restore == 1 ? 1 : 0);
+            }
+        }
+
+        private void ToggleSlotInPlayQueue(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _settings.SongSlots.Count) return;
+            if (FindSlotInPlayQueue(slotIndex) >= 0)
+            {
+                RemoveSlotFromPlayQueue(slotIndex, announce: true);
+            }
+            else
+            {
+                EnqueueSlotToPlayQueue(slotIndex, insertFront: false);
+            }
+        }
+
+        private void EnqueueSlotToPlayQueue(int slotIndex, bool insertFront)
+        {
+            if (slotIndex < 0 || slotIndex >= _settings.SongSlots.Count) return;
+            var slot = _settings.SongSlots[slotIndex];
+            if (string.IsNullOrEmpty(slot.FilePath) || !File.Exists(slot.FilePath))
+            {
+                TxtFooterStatus.Text = string.Format("槽位 [{0:00}] 暂无音频文件，无法加入待播队列", slotIndex + 1);
+                return;
+            }
+
+            int existing = FindSlotInPlayQueue(slotIndex);
+            PlayQueueItem item;
+            if (existing >= 0)
+            {
+                item = _playQueue[existing];
+                _playQueue.RemoveAt(existing);
+            }
+            else
+            {
+                item = new PlayQueueItem { SlotIndex = slotIndex };
+            }
+            item.FilePath = slot.FilePath;
+            item.DisplayName = string.IsNullOrEmpty(slot.DisplayName) ? Path.GetFileNameWithoutExtension(slot.FilePath) : slot.DisplayName;
+            item.DurationMs = GetEffectiveDurationMs(slot, slot.DurationMs);
+
+            if (insertFront) _playQueue.Insert(0, item);
+            else _playQueue.Add(item);
+
+            ActivateQueueModeIfNeeded();
+            UpdatePlayQueueVisuals();
+            TxtFooterStatus.Text = insertFront
+                ? string.Format("已插队到下一首：[{0:00}] {1}（待播 {2} 首）", slotIndex + 1, item.DisplayName, _playQueue.Count)
+                : string.Format("已加入待播队列第 {0} 位：[{1:00}] {2}", _playQueue.Count, slotIndex + 1, item.DisplayName);
+        }
+
+        private void RemoveSlotFromPlayQueue(int slotIndex, bool announce)
+        {
+            int idx = FindSlotInPlayQueue(slotIndex);
+            if (idx < 0) return;
+            string name = _playQueue[idx].DisplayName;
+            _playQueue.RemoveAt(idx);
+            bool wasEmpty = (_playQueue.Count == 0 && GetSelectedDeckPlayMode() == 3);
+            RestorePreQueuePlayModeIfEmpty();
+            UpdatePlayQueueVisuals();
+            if (announce)
+            {
+                TxtFooterStatus.Text = wasEmpty
+                    ? string.Format("已移出 [{0:00}] {1}（队列已空，自动恢复{2}）", slotIndex + 1, name, FormatDeckPlayModeName(_preQueueDeckPlayMode))
+                    : string.Format("已移出待播队列：[{0:00}] {1}（剩余 {2} 首）", slotIndex + 1, name, _playQueue.Count);
+            }
+        }
+
+        private void ConsumeSlotIfInPlayQueue(int slotIndex)
+        {
+            int removed = 0;
+            for (int i = _playQueue.Count - 1; i >= 0; i--)
+            {
+                if (_playQueue[i].SlotIndex == slotIndex)
+                {
+                    _playQueue.RemoveAt(i);
+                    removed++;
+                }
+            }
+            if (removed > 0)
+            {
+                RestorePreQueuePlayModeIfEmpty();
+                UpdatePlayQueueVisuals();
+            }
+        }
+
+        private void SyncPlayQueueSlotReplaced(int slotIndex)
+        {
+            if (slotIndex < 0 || slotIndex >= _settings.SongSlots.Count) return;
+            var slot = _settings.SongSlots[slotIndex];
+            bool changed = false;
+            for (int i = _playQueue.Count - 1; i >= 0; i--)
+            {
+                if (_playQueue[i].SlotIndex != slotIndex) continue;
+                if (string.IsNullOrEmpty(slot.FilePath) || !File.Exists(slot.FilePath))
+                {
+                    _playQueue.RemoveAt(i);
+                }
+                else
+                {
+                    _playQueue[i].FilePath = slot.FilePath;
+                    _playQueue[i].DisplayName = string.IsNullOrEmpty(slot.DisplayName) ? Path.GetFileNameWithoutExtension(slot.FilePath) : slot.DisplayName;
+                    _playQueue[i].DurationMs = GetEffectiveDurationMs(slot, slot.DurationMs);
+                }
+                changed = true;
+            }
+            if (changed)
+            {
+                RestorePreQueuePlayModeIfEmpty();
+                UpdatePlayQueueVisuals();
+            }
+        }
+
+        private void RemapPlayQueueAfterSlotChange(int slotIndex, bool slotRemoved)
+        {
+            bool changed = false;
+            for (int i = _playQueue.Count - 1; i >= 0; i--)
+            {
+                int qSlot = _playQueue[i].SlotIndex;
+                if (qSlot < 0) continue;
+                if (qSlot == slotIndex)
+                {
+                    _playQueue.RemoveAt(i);
+                    changed = true;
+                }
+                else if (slotRemoved && qSlot > slotIndex)
+                {
+                    _playQueue[i].SlotIndex = qSlot - 1;
+                    changed = true;
+                }
+            }
+            if (changed)
+            {
+                RestorePreQueuePlayModeIfEmpty();
+                UpdatePlayQueueVisuals();
+            }
+        }
+
+        private void AddExternalFilesToPlayQueue(IEnumerable<string> paths, bool insertFront)
+        {
+            var added = new List<PlayQueueItem>();
+            foreach (var p in paths)
+            {
+                if (string.IsNullOrWhiteSpace(p) || !File.Exists(p)) continue;
+                string ext = Path.GetExtension(p).ToLowerInvariant();
+                if (!QueueSupportedExts.Contains(ext)) continue;
+                added.Add(new PlayQueueItem
+                {
+                    SlotIndex = -1,
+                    FilePath = p,
+                    DisplayName = Path.GetFileNameWithoutExtension(p),
+                    DurationMs = 0
+                });
+            }
+            if (added.Count == 0)
+            {
+                TxtFooterStatus.Text = "所选内容中未找到支持的音频文件（MP3 / WAV / FLAC / M4A / AAC / OGG）";
+                return;
+            }
+
+            if (insertFront)
+            {
+                for (int i = added.Count - 1; i >= 0; i--) _playQueue.Insert(0, added[i]);
+            }
+            else
+            {
+                _playQueue.AddRange(added);
+            }
+
+            ActivateQueueModeIfNeeded();
+            UpdatePlayQueueVisuals();
+            TxtFooterStatus.Text = string.Format("已向待播队列添加 {0} 首本地歌曲（当前共 {1} 首，播完自动恢复{2}）",
+                added.Count, _playQueue.Count, FormatDeckPlayModeName(_preQueueDeckPlayMode));
+
+            var toProbe = added.Take(30).ToList();
+            _ = System.Threading.Tasks.Task.Run(() =>
+            {
+                bool anyUpdated = false;
+                foreach (var it in toProbe)
+                {
+                    try
+                    {
+                        int dur = AudioEngineNative.MMM_ProbeAudioDurationMs(it.FilePath);
+                        if (dur > 0)
+                        {
+                            it.DurationMs = dur;
+                            anyUpdated = true;
+                        }
+                    }
+                    catch { }
+                }
+                if (anyUpdated)
+                {
+                    Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (PlayQueuePopup != null && PlayQueuePopup.IsOpen)
+                        {
+                            RebuildPlayQueuePopupList();
+                        }
+                    }));
+                }
+            });
+        }
+
+        private void StartNextPlayQueueItem(bool useFadeIn, int overrideFadeInMs = 0)
+        {
+            if (!_isRunning || _isMasterMuted)
+            {
+                if (!_isRunning) TxtFooterStatus.Text = "请先点击左下角「启动调音台」，再播放待播队列";
+                else TxtFooterStatus.Text = "当前处于「紧急静音」状态，请先取消紧急静音再切歌";
+                return;
+            }
+
+            PlayQueueItem next = null;
+            while (_playQueue.Count > 0)
+            {
+                var cand = _playQueue[0];
+                _playQueue.RemoveAt(0);
+                if (cand.SlotIndex >= 0)
+                {
+                    if (cand.SlotIndex < _settings.SongSlots.Count &&
+                        !string.IsNullOrEmpty(_settings.SongSlots[cand.SlotIndex].FilePath) &&
+                        File.Exists(_settings.SongSlots[cand.SlotIndex].FilePath))
+                    {
+                        next = cand;
+                        break;
+                    }
+                }
+                else if (!string.IsNullOrEmpty(cand.FilePath) && File.Exists(cand.FilePath))
+                {
+                    next = cand;
+                    break;
+                }
+            }
+
+            bool queueNowEmpty = (_playQueue.Count == 0);
+            if (queueNowEmpty)
+            {
+                RestorePreQueuePlayModeIfEmpty();
+            }
+
+            if (next == null)
+            {
+                UpdatePlayQueueVisuals();
+                ResetTransportUiToIdle();
+                TxtFooterStatus.Text = string.Format("待播队列已全部播完，已恢复为「{0}」", FormatDeckPlayModeName(_preQueueDeckPlayMode));
+                return;
+            }
+
+            if (_autoPhase == AutoBroadcastPhase.PlayingProgramQueue || _autoActiveFolderPath.Length > 0)
+            {
+                CancelAutoBroadcastFlow(keepPlayingQueue: false);
+            }
+            if (_pflActiveSlot >= 0) StopPflPlayback();
+            if (GetSelectedMixMode() == MixMode.MicOnly) SetMixMode(MixMode.MicAndMusic);
+
+            int fadeInMs = (overrideFadeInMs >= 100)
+                ? overrideFadeInMs
+                : (useFadeIn ? GetSequentialFadeHalfMs() : 0);
+
+            if (next.SlotIndex >= 0)
+            {
+                var slot = _settings.SongSlots[next.SlotIndex];
+                PlaySlotImmediateCore(next.SlotIndex, Math.Max(0, slot.StartPositionMs), fadeInMs);
+                UpdatePlayQueueVisuals();
+                if (queueNowEmpty)
+                {
+                    TxtFooterStatus.Text = string.Format("队列最后一首：[{0:00}] {1}（已自动恢复「{2}」）",
+                        next.SlotIndex + 1, slot.DisplayName, FormatDeckPlayModeName(_preQueueDeckPlayMode));
+                }
+                return;
+            }
+
+            bool loopFinal = queueNowEmpty && (_preQueueDeckPlayMode == 1);
+            float fileGain = GetAuxTrackLoudnessGain(next.FilePath);
+            string err;
+            bool started = (fadeInMs >= 100)
+                ? AudioEngineNative.DeckPlayFileTrimFadeIn(SpecialSlotQueueFile, next.FilePath, 0, 0, loopFinal, fileGain, fadeInMs, out err)
+                : AudioEngineNative.DeckPlayFileTrim(SpecialSlotQueueFile, next.FilePath, 0, 0, loopFinal, fileGain, 0, out err);
+            if (!started)
+            {
+                TxtFooterStatus.Text = string.Format("待播曲目「{0}」播放失败：{1}", next.DisplayName, err);
+                UpdatePlayQueueVisuals();
+                if (_playQueue.Count > 0) StartNextPlayQueueItem(useFadeIn: false);
+                else ResetTransportUiToIdle();
+                return;
+            }
+
+            _lastSpecialFilePath = next.FilePath;
+            _activeQueueFilePath = next.FilePath;
+            _activeQueueTrackName = next.DisplayName;
+            _activeQueueFileDurMs = next.DurationMs > 0 ? next.DurationMs : AudioEngineNative.MMM_ProbeAudioDurationMs(next.FilePath);
+            _activeQueueFileInstanceId++;
+            _queueFileAdvancePending = true;
+            _lastActiveSlot = -1;
+            _lastDeckNativeSlot = SpecialSlotQueueFile;
+            _wasSpecialSlotPlaying = true;
+            _lastDeckPaused = false;
+            _lastIsFadingOut = false;
+            _lastDeckPosMs = 0;
+            _lastDeckDurMs = _activeQueueFileDurMs;
+            UpdatePadHighlights(-1, false, 0, 0);
+            UpdateStopHotkeyLabel();
+            UpdateSignalFlowDisplay();
+            UpdatePlayQueueVisuals();
+            TxtFooterStatus.Text = queueNowEmpty
+                ? string.Format("队列最后一首：{0}（已自动恢复「{1}」）", next.DisplayName, FormatDeckPlayModeName(_preQueueDeckPlayMode))
+                : string.Format("队列连播：{0}（剩余待播 {1} 首）", next.DisplayName, _playQueue.Count);
+        }
+
+        private void PlayQueueItemImmediately(int queueIdx)
+        {
+            if (queueIdx < 0 || queueIdx >= _playQueue.Count) return;
+            if (!_isRunning)
+            {
+                TxtFooterStatus.Text = "调音台已停止，请先点击左下角「启动调音台」";
+                return;
+            }
+            if (_isMasterMuted)
+            {
+                TxtFooterStatus.Text = "当前处于「紧急静音」状态，请先取消紧急静音再切歌";
+                return;
+            }
+
+            if (_autoPhase == AutoBroadcastPhase.PlayingProgramQueue || _autoActiveFolderPath.Length > 0)
+            {
+                CancelAutoBroadcastFlow(keepPlayingQueue: false);
+            }
+            if (_pflActiveSlot >= 0) StopPflPlayback();
+
+            var item = _playQueue[queueIdx];
+            _playQueue.RemoveAt(queueIdx);
+
+            int fadeHalfMs = GetSequentialFadeHalfMs();
+            if (item.SlotIndex >= 0 && item.SlotIndex < _settings.SongSlots.Count)
+            {
+                if (_playQueue.Count == 0) RestorePreQueuePlayModeIfEmpty();
+                var slot = _settings.SongSlots[item.SlotIndex];
+                if (fadeHalfMs > 0 && HasAudibleOutgoingDeck())
+                {
+                    BeginSequentialTransition(new PendingDeckTransition
+                    {
+                        Kind = PendingTransitionKind.Slot,
+                        SlotIndex = item.SlotIndex,
+                        StartMs = Math.Max(0, slot.StartPositionMs),
+                        FadeInMs = fadeHalfMs
+                    }, fadeHalfMs, string.Format("[{0:00}] {1}", item.SlotIndex + 1, slot.DisplayName));
+                }
+                else
+                {
+                    ClearPendingTransition();
+                    PlaySlotImmediateCore(item.SlotIndex, Math.Max(0, slot.StartPositionMs), 0);
+                }
+                UpdatePlayQueueVisuals();
+                return;
+            }
+
+            // Re-insert at front without prematurely restoring base mode; StartNextPlayQueueItem handles mode restore on actual dequeue.
+            _playQueue.Insert(0, item);
+            if (fadeHalfMs > 0 && HasAudibleOutgoingDeck())
+            {
+                BeginSequentialTransition(new PendingDeckTransition
+                {
+                    Kind = PendingTransitionKind.PlayQueueNext,
+                    FadeInMs = fadeHalfMs
+                }, fadeHalfMs, item.DisplayName);
+            }
+            else
+            {
+                ClearPendingTransition();
+                StartNextPlayQueueItem(useFadeIn: false);
+            }
+            UpdatePlayQueueVisuals();
+        }
+
+        private void UpdatePlayQueueVisuals()
+        {
+            int mode = GetSelectedDeckPlayMode();
+            int count = _playQueue.Count;
+            bool queueActive = (mode == 3 && count > 0);
+
+            if (RbPlayQueue != null)
+            {
+                if (queueActive)
+                {
+                    RbPlayQueue.Content = string.Format("队列连播({0}) ▾", count);
+                    RbPlayQueue.Opacity = 1.0;
+                }
+                else if (count > 0)
+                {
+                    RbPlayQueue.Content = string.Format("队列({0}) ▾", count);
+                    RbPlayQueue.Opacity = 0.85;
+                }
+                else
+                {
+                    RbPlayQueue.Content = "队列连播";
+                    RbPlayQueue.Opacity = 0.70;
+                }
+            }
+
+            for (int i = 0; i < _padUis.Count; i++)
+            {
+                var ui = _padUis[i];
+                if (ui.BtnQueue == null || ui.TxtQueue == null) continue;
+                int qIdx = FindSlotInPlayQueue(i);
+                if (qIdx >= 0)
+                {
+                    ui.BtnQueue.Background = BrushQueueLitBg;
+                    ui.BtnQueue.BorderBrush = BrushQueueLitBorder;
+                    ui.TxtQueue.Text = string.Format("排{0}", qIdx + 1);
+                    ui.TxtQueue.Foreground = BrushQueueLitText;
+                    ui.TxtQueue.FontWeight = FontWeights.Bold;
+                }
+                else
+                {
+                    ui.BtnQueue.ClearValue(System.Windows.Controls.Control.BackgroundProperty);
+                    ui.BtnQueue.ClearValue(System.Windows.Controls.Control.BorderBrushProperty);
+                    ui.TxtQueue.Text = "排队";
+                    ui.TxtQueue.Foreground = BrushTextLight;
+                    ui.TxtQueue.FontWeight = FontWeights.Medium;
+                }
+            }
+
+            if (NextUpBadge != null && TxtNextUpBadge != null)
+            {
+                if (queueActive)
+                {
+                    var head = _playQueue[0];
+                    TxtNextUpBadge.Text = head.SlotIndex >= 0
+                        ? string.Format("下一首：{0:00} {1}", head.SlotIndex + 1, head.DisplayName)
+                        : string.Format("下一首：{0}", head.DisplayName);
+                    NextUpBadge.Visibility = Visibility.Visible;
+                }
+                else
+                {
+                    NextUpBadge.Visibility = Visibility.Collapsed;
+                }
+            }
+
+            if (PlayQueuePopup != null && PlayQueuePopup.IsOpen)
+            {
+                RebuildPlayQueuePopupList();
+            }
+        }
+
+        private void RebuildPlayQueuePopupList()
+        {
+            if (ListPlayQueuePopup == null || _isQueueDragging) return;
+            if (TxtQueuePopupCount != null) TxtQueuePopupCount.Text = string.Format("{0} 首", _playQueue.Count);
+            if (TxtQueueFallbackHint != null)
+            {
+                TxtQueueFallbackHint.Text = string.Format("上下拖动行可排序 · 队列播完自动恢复「{0}」，手动切其他歌保留队列",
+                    FormatDeckPlayModeName(_preQueueDeckPlayMode));
+            }
+            if (TxtQueueNowPlaying != null)
+            {
+                if (_lastActiveSlot >= 0 && _lastActiveSlot < _settings.SongSlots.Count)
+                    TxtQueueNowPlaying.Text = string.Format("当前：[{0:00}] {1}", _lastActiveSlot + 1, _settings.SongSlots[_lastActiveSlot].DisplayName);
+                else if (_lastDeckNativeSlot == SpecialSlotQueueFile && !string.IsNullOrEmpty(_activeQueueTrackName))
+                    TxtQueueNowPlaying.Text = "当前（队列文件）：" + _activeQueueTrackName;
+                else if (_lastDeckNativeSlot == SpecialSlotFolderTrack && !string.IsNullOrEmpty(_autoActiveFolderTrackName))
+                    TxtQueueNowPlaying.Text = "当前（节目单）：" + _autoActiveFolderTrackName;
+                else
+                    TxtQueueNowPlaying.Text = "当前未播放歌曲";
+            }
+            if (BtnQueueClear != null) BtnQueueClear.IsEnabled = _playQueue.Count > 0;
+            if (BtnQueueSkipNext != null) BtnQueueSkipNext.IsEnabled = _playQueue.Count > 0;
+
+            ListPlayQueuePopup.Children.Clear();
+            if (_playQueue.Count == 0)
+            {
+                ListPlayQueuePopup.Children.Add(new TextBlock
+                {
+                    Text = "待播队列为空。\n点击歌槽「排队」按钮，或点上方「＋ 添加歌曲」即可自动进入「队列连播」。",
+                    FontSize = 11.5,
+                    Foreground = BrushTextMuted,
+                    TextAlignment = TextAlignment.Center,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(12, 20, 12, 20)
+                });
+                return;
+            }
+
+            var btnStyle = (Style)FindResource("TactileGrayButton");
+            for (int i = 0; i < _playQueue.Count; i++)
+            {
+                int rowIdx = i;
+                var it = _playQueue[i];
+                var row = new Border
+                {
+                    Background = BrushQueueRowBg,
+                    BorderBrush = BrushQueueRowBorder,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(7),
+                    Padding = new Thickness(7, 5, 6, 5),
+                    Margin = new Thickness(0, 0, 0, i == _playQueue.Count - 1 ? 0 : 4)
+                };
+                var g = new Grid();
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+                var ordBadge = new Border
+                {
+                    Background = i == 0 ? BrushQueueBadgeBg : BrushKeyCapBg,
+                    BorderBrush = i == 0 ? BrushQueueBadgeBg : BrushKeyCapBorder,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(5, 1, 5, 1),
+                    Margin = new Thickness(0, 0, 6, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                ordBadge.Child = new TextBlock
+                {
+                    Text = string.Format("下{0}", i + 1),
+                    FontSize = 10,
+                    FontWeight = FontWeights.Bold,
+                    Foreground = i == 0 ? Brushes.White : BrushKeyCapText
+                };
+                Grid.SetColumn(ordBadge, 0);
+                g.Children.Add(ordBadge);
+
+                var srcBadge = new Border
+                {
+                    Background = it.SlotIndex >= 0 ? BrushQueueLitBg : BrushQueueRowFileBg,
+                    BorderBrush = it.SlotIndex >= 0 ? BrushQueueLitBorder : BrushQueueRowFileBorder,
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(4),
+                    Padding = new Thickness(5, 1, 5, 1),
+                    Margin = new Thickness(0, 0, 7, 0),
+                    VerticalAlignment = VerticalAlignment.Center
+                };
+                srcBadge.Child = new TextBlock
+                {
+                    Text = it.SlotIndex >= 0 ? string.Format("{0:00}", it.SlotIndex + 1) : "文件",
+                    FontSize = 10,
+                    FontWeight = FontWeights.SemiBold,
+                    Foreground = it.SlotIndex >= 0 ? BrushQueueLitText : BrushQueueRowFileText
+                };
+                Grid.SetColumn(srcBadge, 1);
+                g.Children.Add(srcBadge);
+
+                var txtName = new TextBlock
+                {
+                    Text = it.DisplayName,
+                    FontSize = 11.5,
+                    FontWeight = i == 0 ? FontWeights.Bold : FontWeights.Medium,
+                    Foreground = BrushTextLight,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    TextTrimming = TextTrimming.CharacterEllipsis
+                };
+                Grid.SetColumn(txtName, 2);
+                g.Children.Add(txtName);
+
+                var ops = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(6, 0, 0, 0) };
+                if (it.DurationMs > 0)
+                {
+                    ops.Children.Add(new TextBlock
+                    {
+                        Text = FormatMs(it.DurationMs),
+                        Style = (Style)FindResource("MonoNumText"),
+                        FontSize = 10.5,
+                        Foreground = BrushTextMuted,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Margin = new Thickness(0, 0, 6, 0)
+                    });
+                }
+
+                var btnNow = new System.Windows.Controls.Button { Content = "▶", Style = btnStyle, Width = 22, Height = 21, Padding = new Thickness(0), FontSize = 9.5, Margin = new Thickness(0, 0, 3, 0), ToolTip = "立刻播放此曲" };
+                btnNow.Click += (s, e) => PlayQueueItemImmediately(rowIdx);
+                var btnUp = new System.Windows.Controls.Button { Content = "↑", Style = btnStyle, Width = 22, Height = 21, Padding = new Thickness(0), FontSize = 10.5, Margin = new Thickness(0, 0, 3, 0), IsEnabled = rowIdx > 0, ToolTip = "上移一位" };
+                btnUp.Click += (s, e) =>
+                {
+                    var tmp = _playQueue[rowIdx - 1];
+                    _playQueue[rowIdx - 1] = _playQueue[rowIdx];
+                    _playQueue[rowIdx] = tmp;
+                    UpdatePlayQueueVisuals();
+                };
+                var btnDn = new System.Windows.Controls.Button { Content = "↓", Style = btnStyle, Width = 22, Height = 21, Padding = new Thickness(0), FontSize = 10.5, Margin = new Thickness(0, 0, 3, 0), IsEnabled = rowIdx < _playQueue.Count - 1, ToolTip = "下移一位" };
+                btnDn.Click += (s, e) =>
+                {
+                    var tmp = _playQueue[rowIdx + 1];
+                    _playQueue[rowIdx + 1] = _playQueue[rowIdx];
+                    _playQueue[rowIdx] = tmp;
+                    UpdatePlayQueueVisuals();
+                };
+                var btnDel = new System.Windows.Controls.Button { Content = "×", Style = btnStyle, Width = 22, Height = 21, Padding = new Thickness(0), FontSize = 11.5, Foreground = BrushIconDanger, ToolTip = "移出队列" };
+                btnDel.Click += (s, e) =>
+                {
+                    if (rowIdx >= 0 && rowIdx < _playQueue.Count)
+                    {
+                        _playQueue.RemoveAt(rowIdx);
+                        RestorePreQueuePlayModeIfEmpty();
+                        UpdatePlayQueueVisuals();
+                    }
+                };
+                ops.Children.Add(btnNow);
+                ops.Children.Add(btnUp);
+                ops.Children.Add(btnDn);
+                ops.Children.Add(btnDel);
+                Grid.SetColumn(ops, 3);
+                g.Children.Add(ops);
+
+                row.Child = g;
+                row.Cursor = System.Windows.Input.Cursors.SizeNS;
+                row.PreviewMouseLeftButtonDown += (s, e) =>
+                {
+                    if (IsClickInsideControl(e.OriginalSource as DependencyObject, row))
+                    {
+                        _queueDragSourceIdx = -1;
+                        return;
+                    }
+                    _queueDragSourceIdx = rowIdx;
+                    _queueDragStartPt = PlayQueueListHostGrid != null ? e.GetPosition(PlayQueueListHostGrid) : e.GetPosition(row);
+                };
+                ListPlayQueuePopup.Children.Add(row);
+            }
+        }
+
+        private void SetPlayQueueTriggerHitTest(bool enabled)
+        {
+            if (RbPlayQueue != null) RbPlayQueue.IsHitTestVisible = enabled;
+            if (NextUpBadge != null) NextUpBadge.IsHitTestVisible = enabled;
+        }
+
+        private void SetRoutingTriggerHitTest(bool enabled)
+        {
+            if (BtnToggleAudioRouting != null) BtnToggleAudioRouting.IsHitTestVisible = enabled;
+        }
+
+        private void SetHistoryTriggerHitTest(bool enabled)
+        {
+            if (BtnPlayHistory != null) BtnPlayHistory.IsHitTestVisible = enabled;
+        }
+
+        private void ScheduleRestorePopupTrigger(Action restoreAction, ref bool pendingOnMouseUp)
+        {
+            if (Mouse.LeftButton == MouseButtonState.Pressed)
+            {
+                pendingOnMouseUp = true;
+            }
+            else
+            {
+                pendingOnMouseUp = false;
+                Dispatcher.BeginInvoke(restoreAction, DispatcherPriority.Input);
+            }
+        }
+
+        private void OpenPlayQueuePopup()
+        {
+            if (PlayQueuePopup == null) return;
+            if (PopupAudioRouting != null && PopupAudioRouting.IsOpen) PopupAudioRouting.IsOpen = false;
+            if (PopupPlayHistory != null && PopupPlayHistory.IsOpen) PopupPlayHistory.IsOpen = false;
+            RebuildPlayQueuePopupList();
+            _restorePlayQueueTriggerOnMouseUp = false;
+            SetPlayQueueTriggerHitTest(false);
+            PlayQueuePopup.IsOpen = true;
+        }
+
+        private void TogglePlayQueuePopup()
+        {
+            if (PlayQueuePopup == null) return;
+            if (PlayQueuePopup.IsOpen)
+            {
+                PlayQueuePopup.IsOpen = false;
+                return;
+            }
+            OpenPlayQueuePopup();
+        }
+
+        private void PlayQueuePopup_Closed(object sender, EventArgs e)
+        {
+            if (_isQueueDragging) FinishQueueDrag(commit: false);
+            else _queueDragSourceIdx = -1;
+            ScheduleRestorePopupTrigger(() =>
+            {
+                if (PlayQueuePopup == null || !PlayQueuePopup.IsOpen)
+                    SetPlayQueueTriggerHitTest(true);
+            }, ref _restorePlayQueueTriggerOnMouseUp);
+        }
+
+        private void RbPlayQueue_Click(object sender, RoutedEventArgs e)
+        {
+            TogglePlayQueuePopup();
+        }
+
+        private void RbPlayQueue_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            OpenPlayQueuePopup();
+        }
+
+        private void NextUpBadge_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            TogglePlayQueuePopup();
+        }
+
+        private void BtnQueueAddFiles_Click(object sender, RoutedEventArgs e)
+        {
+            if (PlayQueuePopup != null) PlayQueuePopup.IsOpen = false;
+            var dlg = new OpenFileDialog
+            {
+                Title = "添加歌曲到待播队列（可 Ctrl/Shift 多选）",
+                Multiselect = true,
+                Filter = "音频文件 (*.mp3;*.wav;*.flac;*.m4a;*.aac;*.wma;*.ogg;*.mp4)|*.mp3;*.wav;*.flac;*.m4a;*.aac;*.wma;*.ogg;*.mp4|所有文件 (*.*)|*.*"
+            };
+            if (dlg.ShowDialog(this) == true && dlg.FileNames != null && dlg.FileNames.Length > 0)
+            {
+                AddExternalFilesToPlayQueue(dlg.FileNames, insertFront: false);
+                Dispatcher.BeginInvoke(new Action(OpenPlayQueuePopup), DispatcherPriority.Input);
+            }
+        }
+
+        // =================== Drag-and-Drop Reordering (Main Pads + PlayQueue Popup) ===================
+
+        private static int RemapMovedSlotIndex(int idx, int fromIdx, int toIdx)
+        {
+            if (idx < 0 || fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) return idx;
+            if (idx == fromIdx) return toIdx;
+            if (fromIdx < toIdx && idx > fromIdx && idx <= toIdx) return idx - 1;
+            if (fromIdx > toIdx && idx >= toIdx && idx < fromIdx) return idx + 1;
+            return idx;
+        }
+
+        private void MoveSongSlotContent(int fromSlotIndex, int toSlotIndex)
+        {
+            if (_settings == null || _settings.SongSlots == null) return;
+            int count = _settings.SongSlots.Count;
+            if (fromSlotIndex < 0 || fromSlotIndex >= count || toSlotIndex < 0 || toSlotIndex >= count || fromSlotIndex == toSlotIndex)
+                return;
+
+            // Keep every hotkey strictly bound to its physical slot index (01~09 / custom keys)
+            var hotkeyMods = new uint[count];
+            var hotkeyVks = new uint[count];
+            var hotkeyLabels = new string[count];
+            var hotkeyDevIds = new string[count];
+            var hotkeyDevLabels = new string[count];
+            for (int i = 0; i < count; i++)
+            {
+                var s = _settings.SongSlots[i];
+                hotkeyMods[i] = s.HotkeyModifiers;
+                hotkeyVks[i] = s.HotkeyVk;
+                hotkeyLabels[i] = s.HotkeyLabel;
+                hotkeyDevIds[i] = s.HotkeyDeviceId;
+                hotkeyDevLabels[i] = s.HotkeyDeviceLabel;
+            }
+
+            // Remap cached waveforms so pads redraw instantaneously with zero re-decode flicker
+            var remappedWf = new Dictionary<int, byte[]>(_waveformCache.Count);
+            foreach (var kv in _waveformCache)
+            {
+                int newIdx = RemapMovedSlotIndex(kv.Key, fromSlotIndex, toSlotIndex);
+                remappedWf[newIdx] = kv.Value;
+            }
+            _waveformCache.Clear();
+            foreach (var kv in remappedWf)
+            {
+                _waveformCache[kv.Key] = kv.Value;
+            }
+
+            // Move the song slot configuration object
+            var movedSlot = _settings.SongSlots[fromSlotIndex];
+            _settings.SongSlots.RemoveAt(fromSlotIndex);
+            _settings.SongSlots.Insert(toSlotIndex, movedSlot);
+
+            // Restore locked hotkeys onto each original slot index
+            for (int i = 0; i < count; i++)
+            {
+                var s = _settings.SongSlots[i];
+                s.HotkeyModifiers = hotkeyMods[i];
+                s.HotkeyVk = hotkeyVks[i];
+                s.HotkeyLabel = hotkeyLabels[i];
+                s.HotkeyDeviceId = hotkeyDevIds[i];
+                s.HotkeyDeviceLabel = hotkeyDevLabels[i];
+            }
+
+            // Seamlessly remap live native audio engine slot pointers
+            AudioEngineNative.MMM_DeckRemapAfterSlotMoved(fromSlotIndex, toSlotIndex);
+            AudioEngineNative.MMM_PflRemapAfterSlotMoved(fromSlotIndex, toSlotIndex);
+
+            // Remap all managed slot indices
+            if (_lastActiveSlot >= 0) _lastActiveSlot = RemapMovedSlotIndex(_lastActiveSlot, fromSlotIndex, toSlotIndex);
+            if (_lastDeckNativeSlot >= 0) _lastDeckNativeSlot = RemapMovedSlotIndex(_lastDeckNativeSlot, fromSlotIndex, toSlotIndex);
+            if (_pflActiveSlot >= 0) _pflActiveSlot = RemapMovedSlotIndex(_pflActiveSlot, fromSlotIndex, toSlotIndex);
+            if (_lastPlayedSlot >= 0) _lastPlayedSlot = RemapMovedSlotIndex(_lastPlayedSlot, fromSlotIndex, toSlotIndex);
+            _liveTrimPreviewSlot = -1;
+            if (_eofNextSlotToPlay >= 0) _eofNextSlotToPlay = RemapMovedSlotIndex(_eofNextSlotToPlay, fromSlotIndex, toSlotIndex);
+            if (_pendingTransition != null && _pendingTransition.Kind == PendingTransitionKind.Slot && _pendingTransition.SlotIndex >= 0)
+            {
+                _pendingTransition.SlotIndex = RemapMovedSlotIndex(_pendingTransition.SlotIndex, fromSlotIndex, toSlotIndex);
+            }
+            for (int i = 0; i < _playQueue.Count; i++)
+            {
+                if (_playQueue[i].SlotIndex >= 0)
+                    _playQueue[i].SlotIndex = RemapMovedSlotIndex(_playQueue[i].SlotIndex, fromSlotIndex, toSlotIndex);
+            }
+            if (_settings.BroadcastSlotQueue != null)
+            {
+                for (int i = 0; i < _settings.BroadcastSlotQueue.Count; i++)
+                {
+                    if (_settings.BroadcastSlotQueue[i] >= 0)
+                        _settings.BroadcastSlotQueue[i] = RemapMovedSlotIndex(_settings.BroadcastSlotQueue[i], fromSlotIndex, toSlotIndex);
+                }
+            }
+
+            SaveSettings();
+            RebuildSongPads();
+            UpdateSignalFlowDisplay();
+            RefreshBroadcastAutoBarUi();
+
+            string movedName = string.IsNullOrEmpty(movedSlot.DisplayName) ? "空槽位" : movedSlot.DisplayName;
+            TxtFooterStatus.Text = string.Format("已将「{0}」从 [{1:00}] 移至 [{2:00}]（快捷键保持绑定原槽位）",
+                movedName, fromSlotIndex + 1, toSlotIndex + 1);
+        }
+
+        private void EnsurePadDragAutoScrollTimer()
+        {
+            if (_padDragAutoScrollTimer != null) return;
+            _padDragAutoScrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(18) };
+            _padDragAutoScrollTimer.Tick += PadDragAutoScrollTimer_Tick;
+        }
+
+        private void PadDragAutoScrollTimer_Tick(object sender, EventArgs e)
+        {
+            if (!_isPadDragging || SongPadsHostGrid == null || SongPadsScrollViewer == null)
+            {
+                if (_padDragAutoScrollTimer != null) _padDragAutoScrollTimer.Stop();
+                return;
+            }
+            System.Windows.Point pt = Mouse.GetPosition(SongPadsHostGrid);
+            double hostH = SongPadsHostGrid.ActualHeight;
+            if (hostH <= 1) return;
+
+            const double edgeZone = 56.0;
+            double delta = 0.0;
+            if (pt.Y < edgeZone)
+            {
+                double t = Math.Min(2.2, (edgeZone - pt.Y) / edgeZone);
+                delta = -(5.0 + 18.0 * t);
+            }
+            else if (pt.Y > hostH - edgeZone)
+            {
+                double t = Math.Min(2.2, (pt.Y - (hostH - edgeZone)) / edgeZone);
+                delta = 5.0 + 18.0 * t;
+            }
+
+            if (Math.Abs(delta) > 0.1)
+            {
+                double cur = SongPadsScrollViewer.VerticalOffset;
+                double next = Math.Max(0.0, Math.Min(SongPadsScrollViewer.ScrollableHeight, cur + delta));
+                if (Math.Abs(next - cur) > 0.1)
+                {
+                    SongPadsScrollViewer.ScrollToVerticalOffset(next);
+                }
+            }
+            UpdatePadDragVisual(pt);
+        }
+
+        private void BeginPadDrag(System.Windows.Point currentPt)
+        {
+            if (_padDragSourceSlot < 0 || _padDragSourceSlot >= _padUis.Count) return;
+            if (SongPadsHostGrid == null || PadDragOverlay == null) return;
+
+            _isPadDragging = true;
+            _padDragTargetGapIdx = _padDragSourceSlot;
+            _padDragTargetDestSlot = _padDragSourceSlot;
+
+            if (_padUis[_padDragSourceSlot].RootBorder != null)
+            {
+                _padUis[_padDragSourceSlot].RootBorder.Opacity = 0.42;
+            }
+            PadDragOverlay.Visibility = Visibility.Visible;
+            SongPadsHostGrid.CaptureMouse();
+            EnsurePadDragAutoScrollTimer();
+            _padDragAutoScrollTimer.Start();
+            UpdatePadDragVisual(currentPt);
+        }
+
+        private void UpdatePadDragVisual(System.Windows.Point pt)
+        {
+            if (!_isPadDragging || SongPadsHostGrid == null || SongPadsScrollViewer == null) return;
+            int count = _settings.SongSlots.Count;
+            if (count <= 0 || _padDragSourceSlot < 0 || _padDragSourceSlot >= count) return;
+
+            double hostH = SongPadsHostGrid.ActualHeight;
+            double scrollY = SongPadsScrollViewer.VerticalOffset;
+            double pitch = CurrentPadPitch;
+            double contentY = pt.Y + scrollY;
+
+            int gapIdx = (int)Math.Round(contentY / pitch);
+            if (gapIdx < 0) gapIdx = 0;
+            if (gapIdx > count) gapIdx = count;
+
+            int destIdx = (gapIdx > _padDragSourceSlot) ? (gapIdx - 1) : gapIdx;
+            if (destIdx < 0) destIdx = 0;
+            if (destIdx >= count) destIdx = count - 1;
+
+            _padDragTargetGapIdx = gapIdx;
+            _padDragTargetDestSlot = destIdx;
+
+            bool isNoop = (destIdx == _padDragSourceSlot);
+
+            if (PadDragInsertLineHost != null && PadDragInsertLine != null && PadDragInsertTag != null && TxtPadDragInsertTag != null)
+            {
+                double lineContentY = (gapIdx == 0)
+                    ? 2.0
+                    : (gapIdx == count ? (count * pitch - PadGap - 2.0) : (gapIdx * pitch - PadGap * 0.5));
+                double lineCenterY = lineContentY - scrollY;
+                double lineTop = lineCenterY - 9.0;
+                if (lineTop < 0) lineTop = 0;
+                if (lineTop > hostH - 18.0) lineTop = Math.Max(0, hostH - 18.0);
+                PadDragInsertLineHost.Margin = new Thickness(0, lineTop, 8, 0);
+                PadDragInsertLine.Background = isNoop ? BrushDragNoopLine : BrushDragActiveLine;
+                PadDragInsertTag.Background = isNoop ? BrushDragNoopTagBg : BrushDragActiveLine;
+                TxtPadDragInsertTag.Text = isNoop
+                    ? "当前位置"
+                    : string.Format("插入 {0:00} 号位", destIdx + 1);
+            }
+
+            if (PadDragGhostCard != null && TxtPadDragGhost != null)
+            {
+                var srcSlot = _settings.SongSlots[_padDragSourceSlot];
+                string srcName = string.IsNullOrEmpty(srcSlot.DisplayName) ? "空槽位" : srcSlot.DisplayName;
+                if (srcName.Length > 20) srcName = srcName.Substring(0, 20) + "…";
+                TxtPadDragGhost.Text = isNoop
+                    ? string.Format("⇅ 拖动 [{0:00}] {1}", _padDragSourceSlot + 1, srcName)
+                    : string.Format("⇅ [{0:00}] {1}  →  {2:00} 号位", _padDragSourceSlot + 1, srcName, destIdx + 1);
+                double ghostY = pt.Y - 18.0;
+                if (ghostY < 4) ghostY = 4;
+                if (ghostY > hostH - 36) ghostY = Math.Max(4, hostH - 36);
+                PadDragGhostCard.Margin = new Thickness(12, ghostY, 0, 0);
+            }
+        }
+
+        private void FinishPadDrag(bool commit)
+        {
+            int src = _padDragSourceSlot;
+            int dest = _padDragTargetDestSlot;
+            bool wasDragging = _isPadDragging;
+
+            _isPadDragging = false;
+            _padDragSourceSlot = -1;
+            _padDragTargetDestSlot = -1;
+            _padDragTargetGapIdx = -1;
+
+            if (_padDragAutoScrollTimer != null) _padDragAutoScrollTimer.Stop();
+            if (PadDragOverlay != null) PadDragOverlay.Visibility = Visibility.Collapsed;
+            if (src >= 0 && src < _padUis.Count && _padUis[src].RootBorder != null)
+            {
+                _padUis[src].RootBorder.Opacity = 1.0;
+            }
+            if (SongPadsHostGrid != null && SongPadsHostGrid.IsMouseCaptured)
+            {
+                SongPadsHostGrid.ReleaseMouseCapture();
+            }
+
+            if (!wasDragging) return;
+            _padDragJustCompleted = true;
+
+            if (commit && src >= 0 && dest >= 0 && src != dest &&
+                src < _settings.SongSlots.Count && dest < _settings.SongSlots.Count)
+            {
+                MoveSongSlotContent(src, dest);
+            }
+            else
+            {
+                UpdateSongPadsViewportSnap();
+            }
+        }
+
+        private void Window_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (_padDragSourceSlot >= 0 && !_isPadDragging)
+            {
+                if (e.LeftButton != MouseButtonState.Pressed)
+                {
+                    _padDragSourceSlot = -1;
+                    return;
+                }
+                if (SongPadsHostGrid != null)
+                {
+                    System.Windows.Point pt = e.GetPosition(SongPadsHostGrid);
+                    if (Math.Abs(pt.Y - _padDragStartPt.Y) >= 7.0)
+                    {
+                        BeginPadDrag(pt);
+                        e.Handled = true;
+                    }
+                }
+            }
+            else if (_isPadDragging && SongPadsHostGrid != null)
+            {
+                UpdatePadDragVisual(e.GetPosition(SongPadsHostGrid));
+            }
+        }
+
+        private void Window_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_isPadDragging)
+            {
+                FinishPadDrag(commit: true);
+                e.Handled = true;
+            }
+            else
+            {
+                _padDragSourceSlot = -1;
+            }
+
+            if (_restorePlayQueueTriggerOnMouseUp)
+            {
+                _restorePlayQueueTriggerOnMouseUp = false;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (PlayQueuePopup == null || !PlayQueuePopup.IsOpen)
+                        SetPlayQueueTriggerHitTest(true);
+                }), DispatcherPriority.Input);
+            }
+            if (_restoreRoutingTriggerOnMouseUp)
+            {
+                _restoreRoutingTriggerOnMouseUp = false;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (PopupAudioRouting == null || !PopupAudioRouting.IsOpen)
+                        SetRoutingTriggerHitTest(true);
+                }), DispatcherPriority.Input);
+            }
+            if (_restoreHistoryTriggerOnMouseUp)
+            {
+                _restoreHistoryTriggerOnMouseUp = false;
+                Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    if (PopupPlayHistory == null || !PopupPlayHistory.IsOpen)
+                        SetHistoryTriggerHitTest(true);
+                }), DispatcherPriority.Input);
+            }
+        }
+
+        private void SongPadsHostGrid_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (_isPadDragging && SongPadsHostGrid != null)
+            {
+                UpdatePadDragVisual(e.GetPosition(SongPadsHostGrid));
+                e.Handled = true;
+            }
+        }
+
+        private void SongPadsHostGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_isPadDragging)
+            {
+                FinishPadDrag(commit: true);
+                e.Handled = true;
+            }
+        }
+
+        private void SongPadsHostGrid_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (_isPadDragging)
+            {
+                FinishPadDrag(commit: false);
+            }
+        }
+
+        private void EnsureQueueDragAutoScrollTimer()
+        {
+            if (_queueDragAutoScrollTimer != null) return;
+            _queueDragAutoScrollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(18) };
+            _queueDragAutoScrollTimer.Tick += QueueDragAutoScrollTimer_Tick;
+        }
+
+        private void QueueDragAutoScrollTimer_Tick(object sender, EventArgs e)
+        {
+            if (!_isQueueDragging || PlayQueueListHostGrid == null || PlayQueueScrollViewer == null)
+            {
+                if (_queueDragAutoScrollTimer != null) _queueDragAutoScrollTimer.Stop();
+                return;
+            }
+            System.Windows.Point pt = Mouse.GetPosition(PlayQueueListHostGrid);
+            double hostH = PlayQueueListHostGrid.ActualHeight;
+            const double edgeZone = 36.0;
+            double delta = 0.0;
+            if (pt.Y < edgeZone)
+            {
+                double t = Math.Min(2.0, (edgeZone - pt.Y) / edgeZone);
+                delta = -(4.0 + 12.0 * t);
+            }
+            else if (pt.Y > hostH - edgeZone)
+            {
+                double t = Math.Min(2.0, (pt.Y - (hostH - edgeZone)) / edgeZone);
+                delta = 4.0 + 12.0 * t;
+            }
+            if (Math.Abs(delta) > 0.1)
+            {
+                double next = Math.Max(0.0, Math.Min(PlayQueueScrollViewer.ScrollableHeight, PlayQueueScrollViewer.VerticalOffset + delta));
+                PlayQueueScrollViewer.ScrollToVerticalOffset(next);
+            }
+            UpdateQueueDragVisual(pt);
+        }
+
+        private void UpdateQueueDragVisual(System.Windows.Point pt)
+        {
+            if (!_isQueueDragging || ListPlayQueuePopup == null || QueuePopupDragLine == null || PlayQueueListHostGrid == null) return;
+            int count = ListPlayQueuePopup.Children.Count;
+            if (count == 0 || _queueDragSourceIdx < 0 || _queueDragSourceIdx >= count) return;
+
+            int gapIdx = count;
+            double lineY = 0;
+            for (int i = 0; i < count; i++)
+            {
+                var child = ListPlayQueuePopup.Children[i] as FrameworkElement;
+                if (child == null) continue;
+                System.Windows.Point topLeft = child.TranslatePoint(new System.Windows.Point(0, 0), PlayQueueListHostGrid);
+                double midY = topLeft.Y + child.ActualHeight * 0.5;
+                if (pt.Y < midY)
+                {
+                    gapIdx = i;
+                    lineY = topLeft.Y - 2.0;
+                    break;
+                }
+                lineY = topLeft.Y + child.ActualHeight + 1.0;
+            }
+
+            int destIdx = (gapIdx > _queueDragSourceIdx) ? (gapIdx - 1) : gapIdx;
+            if (destIdx < 0) destIdx = 0;
+            if (destIdx >= count) destIdx = count - 1;
+            _queueDragTargetGapIdx = gapIdx;
+            _queueDragTargetDestIdx = destIdx;
+
+            double hostH = PlayQueueListHostGrid.ActualHeight;
+            if (lineY < 0) lineY = 0;
+            if (lineY > hostH - 3.0) lineY = Math.Max(0, hostH - 3.0);
+            QueuePopupDragLine.Margin = new Thickness(2, lineY, 6, 0);
+            QueuePopupDragLine.Background = (destIdx == _queueDragSourceIdx) ? BrushDragNoopLine : BrushDragActiveLine;
+            QueuePopupDragLine.Visibility = Visibility.Visible;
+        }
+
+        private void FinishQueueDrag(bool commit)
+        {
+            int src = _queueDragSourceIdx;
+            int dest = _queueDragTargetDestIdx;
+            bool wasDragging = _isQueueDragging;
+
+            _isQueueDragging = false;
+            _queueDragSourceIdx = -1;
+            _queueDragTargetGapIdx = -1;
+            _queueDragTargetDestIdx = -1;
+
+            if (_queueDragAutoScrollTimer != null) _queueDragAutoScrollTimer.Stop();
+            if (QueuePopupDragLine != null) QueuePopupDragLine.Visibility = Visibility.Collapsed;
+            if (ListPlayQueuePopup != null && src >= 0 && src < ListPlayQueuePopup.Children.Count)
+            {
+                var el = ListPlayQueuePopup.Children[src] as FrameworkElement;
+                if (el != null) el.Opacity = 1.0;
+            }
+            if (PlayQueueListHostGrid != null && PlayQueueListHostGrid.IsMouseCaptured)
+            {
+                PlayQueueListHostGrid.ReleaseMouseCapture();
+            }
+
+            if (wasDragging && commit && src >= 0 && dest >= 0 && src != dest &&
+                src < _playQueue.Count && dest < _playQueue.Count)
+            {
+                var moved = _playQueue[src];
+                _playQueue.RemoveAt(src);
+                _playQueue.Insert(dest, moved);
+                UpdatePlayQueueVisuals();
+            }
+        }
+
+        private void PlayQueueListHostGrid_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (PlayQueueListHostGrid == null) return;
+            if (_queueDragSourceIdx >= 0 && !_isQueueDragging)
+            {
+                if (e.LeftButton != MouseButtonState.Pressed)
+                {
+                    _queueDragSourceIdx = -1;
+                    return;
+                }
+                System.Windows.Point pt = e.GetPosition(PlayQueueListHostGrid);
+                if (Math.Abs(pt.Y - _queueDragStartPt.Y) >= 6.0 && _playQueue.Count > 1)
+                {
+                    _isQueueDragging = true;
+                    if (ListPlayQueuePopup != null && _queueDragSourceIdx < ListPlayQueuePopup.Children.Count)
+                    {
+                        var el = ListPlayQueuePopup.Children[_queueDragSourceIdx] as FrameworkElement;
+                        if (el != null) el.Opacity = 0.45;
+                    }
+                    PlayQueueListHostGrid.CaptureMouse();
+                    EnsureQueueDragAutoScrollTimer();
+                    _queueDragAutoScrollTimer.Start();
+                    UpdateQueueDragVisual(pt);
+                    e.Handled = true;
+                }
+            }
+            else if (_isQueueDragging)
+            {
+                UpdateQueueDragVisual(e.GetPosition(PlayQueueListHostGrid));
+                e.Handled = true;
+            }
+        }
+
+        private void PlayQueueListHostGrid_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            if (_isQueueDragging)
+            {
+                FinishQueueDrag(commit: true);
+                e.Handled = true;
+            }
+            else
+            {
+                _queueDragSourceIdx = -1;
+            }
+        }
+
+        private void PlayQueueListHostGrid_LostMouseCapture(object sender, System.Windows.Input.MouseEventArgs e)
+        {
+            if (_isQueueDragging)
+            {
+                FinishQueueDrag(commit: false);
+            }
+        }
+
+        private void BtnQueueClear_Click(object sender, RoutedEventArgs e)
+        {
+            if (_playQueue.Count == 0) return;
+            _playQueue.Clear();
+            RestorePreQueuePlayModeIfEmpty();
+            UpdatePlayQueueVisuals();
+            TxtFooterStatus.Text = string.Format("已清空待播队列，并恢复为「{0}」", FormatDeckPlayModeName(_preQueueDeckPlayMode));
+        }
+
+        private void BtnQueueSkipNext_Click(object sender, RoutedEventArgs e)
+        {
+            if (_playQueue.Count == 0) return;
+            PlayQueueItemImmediately(0);
         }
 
         private float GetAuxTrackLoudnessGain(string filePath, bool forceAnalyze = false)
@@ -4704,7 +6236,7 @@ namespace LiveDeck
                 var slot = _settings.SongSlots[_lastActiveSlot];
                 AudioEngineNative.MMM_DeckSetTrackGain(on && slot.LoudnessGain > 0.1f ? slot.LoudnessGain : 1.0f);
             }
-            else if ((_lastDeckNativeSlot == SpecialSlotTimeSignal || _lastDeckNativeSlot == SpecialSlotFolderTrack) &&
+            else if ((_lastDeckNativeSlot == SpecialSlotTimeSignal || _lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile) &&
                      !string.IsNullOrEmpty(_lastSpecialFilePath))
             {
                 AudioEngineNative.MMM_DeckSetTrackGain(on ? GetAuxTrackLoudnessGain(_lastSpecialFilePath) : 1.0f);
@@ -4979,7 +6511,7 @@ namespace LiveDeck
                     ui.RootBorder.BorderBrush = idleBorder;
                     if (ui.AccentStrip != null) ui.AccentStrip.Background = idleStrip;
                     ui.TxtPlayState.Text = hasFile
-                        ? (slot.StartPositionMs > 0 ? "就绪 · 点上半区从起点播放" : "就绪 · 点击上半区播放/暂停")
+                        ? (slot.StartPositionMs > 0 ? "就绪 · 点上半区从起点播放 · 拖动可排序" : "就绪 · 点击上半区播放/暂停 · 拖动可排序")
                         : "支持 MP3 / WAV / FLAC / M4A / AAC";
                     ui.TxtPlayState.Foreground = BrushTextIdle;
 
@@ -5304,6 +6836,11 @@ namespace LiveDeck
                 FlowMusicHeader.Text = "报完留白";
                 FlowMusicText.Text = "即将淡入节目单";
             }
+            else if (!string.IsNullOrEmpty(_activeQueueTrackName) && _lastDeckNativeSlot == SpecialSlotQueueFile)
+            {
+                FlowMusicHeader.Text = "队列连播";
+                FlowMusicText.Text = _activeQueueTrackName;
+            }
             else if (!string.IsNullOrEmpty(_autoActiveFolderTrackName))
             {
                 FlowMusicHeader.Text = "节目单连播";
@@ -5374,16 +6911,18 @@ namespace LiveDeck
         {
             if (PopupAudioRouting == null || BtnToggleAudioRouting == null) return;
             bool wantOpen = BtnToggleAudioRouting.IsChecked == true;
-            // Debounce StaysOpen=False auto-close when user clicks the toggle button itself to dismiss
-            if (wantOpen && unchecked(Environment.TickCount - _lastRoutingPopupClosedTick) >= 0 &&
-                unchecked(Environment.TickCount - _lastRoutingPopupClosedTick) < 220)
-            {
-                BtnToggleAudioRouting.IsChecked = false;
-                return;
-            }
             if (wantOpen && PopupPlayHistory != null && PopupPlayHistory.IsOpen)
             {
                 PopupPlayHistory.IsOpen = false;
+            }
+            if (wantOpen && PlayQueuePopup != null && PlayQueuePopup.IsOpen)
+            {
+                PlayQueuePopup.IsOpen = false;
+            }
+            if (wantOpen)
+            {
+                _restoreRoutingTriggerOnMouseUp = false;
+                SetRoutingTriggerHitTest(false);
             }
             PopupAudioRouting.IsOpen = wantOpen;
             if (TxtRoutingBtnLabel != null) TxtRoutingBtnLabel.Text = wantOpen ? "收起音频路由" : "音频路由设置";
@@ -5401,6 +6940,11 @@ namespace LiveDeck
             if (BtnToggleAudioRouting != null) BtnToggleAudioRouting.IsChecked = false;
             if (TxtRoutingBtnLabel != null) TxtRoutingBtnLabel.Text = "音频路由设置";
             if (IconRoutingArrow != null) IconRoutingArrow.Data = Geometry.Parse("M 0.5,1.2 L 3.5,4.2 L 6.5,1.2");
+            ScheduleRestorePopupTrigger(() =>
+            {
+                if (PopupAudioRouting == null || !PopupAudioRouting.IsOpen)
+                    SetRoutingTriggerHitTest(true);
+            }, ref _restoreRoutingTriggerOnMouseUp);
         }
 
         private MixMode GetSelectedMixMode()
@@ -5451,11 +6995,11 @@ namespace LiveDeck
                     AudioEngineNative.MMM_SetMasterMute(1);
 
                     // Pause active song, stop any special time-signal/folder deck, stop PFL and SFX without stopping the engine!
-                    bool hadSpecialPlaying = (_lastDeckNativeSlot == SpecialSlotTimeSignal || _lastDeckNativeSlot == SpecialSlotFolderTrack || _wasSpecialSlotPlaying);
+                    bool hadSpecialPlaying = (_lastDeckNativeSlot == SpecialSlotTimeSignal || _lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile || _wasSpecialSlotPlaying);
                     ClearPendingTransition();
                     CancelAutoBroadcastFlow(keepPlayingQueue: false);
-                    if (_lastActiveSlot >= 0 && !_lastDeckPaused) PauseActiveSlot();
-                    else if (hadSpecialPlaying)
+                    if ((_lastActiveSlot >= 0 || _lastDeckNativeSlot == SpecialSlotQueueFile) && !_lastDeckPaused) PauseActiveSlot();
+                    else if (hadSpecialPlaying && _lastDeckNativeSlot != SpecialSlotQueueFile)
                     {
                         AudioEngineNative.MMM_DeckStop();
                         ResetTransportUiToIdle();
@@ -5827,7 +7371,8 @@ namespace LiveDeck
             _settings.HotkeysEnabled = ChkHotkeys.IsChecked == true;
             _settings.MinimizeToTray = ChkMinimizeToTray.IsChecked == true;
             _settings.AutoSwitchDefaultMic = ChkAutoSwitchMic.IsChecked == true;
-            _settings.DeckPlayMode = GetSelectedDeckPlayMode();
+            int curMode = GetSelectedDeckPlayMode();
+            _settings.DeckPlayMode = (curMode == 3) ? _preQueueDeckPlayMode : curMode;
             _settings.DeckPlayModeMigrated = true;
             _settings.DeckLoopEnabled = (_settings.DeckPlayMode == 1);
             _settings.LoudnessNormEnabled = ChkLoudnessNorm.IsChecked == true;
@@ -6075,7 +7620,13 @@ namespace LiveDeck
                 {
                     PopupAudioRouting.IsOpen = false;
                 }
+                if (PlayQueuePopup != null && PlayQueuePopup.IsOpen)
+                {
+                    PlayQueuePopup.IsOpen = false;
+                }
                 RebuildPlayHistoryPopupUi();
+                _restoreHistoryTriggerOnMouseUp = false;
+                SetHistoryTriggerHitTest(false);
                 PopupPlayHistory.IsOpen = true;
             }
             else
@@ -6087,6 +7638,11 @@ namespace LiveDeck
         private void PopupPlayHistory_Closed(object sender, EventArgs e)
         {
             if (BtnPlayHistory != null) BtnPlayHistory.IsChecked = false;
+            ScheduleRestorePopupTrigger(() =>
+            {
+                if (PopupPlayHistory == null || !PopupPlayHistory.IsOpen)
+                    SetHistoryTriggerHitTest(true);
+            }, ref _restoreHistoryTriggerOnMouseUp);
         }
 
         private void BtnClearPlayHistory_Click(object sender, RoutedEventArgs e)
@@ -7200,6 +8756,38 @@ namespace LiveDeck
         private void MeterTimer_Tick(object sender, EventArgs e)
         {
             _blinkTick++;
+            // Self-heal popup trigger hit-testing in case mouse was released outside the window
+            if (Mouse.LeftButton == MouseButtonState.Released)
+            {
+                if ((PlayQueuePopup == null || !PlayQueuePopup.IsOpen) &&
+                    (_restorePlayQueueTriggerOnMouseUp || (RbPlayQueue != null && !RbPlayQueue.IsHitTestVisible)))
+                {
+                    _restorePlayQueueTriggerOnMouseUp = false;
+                    SetPlayQueueTriggerHitTest(true);
+                }
+                if ((PopupAudioRouting == null || !PopupAudioRouting.IsOpen) &&
+                    (_restoreRoutingTriggerOnMouseUp || (BtnToggleAudioRouting != null && (!BtnToggleAudioRouting.IsHitTestVisible || BtnToggleAudioRouting.IsChecked == true))))
+                {
+                    _restoreRoutingTriggerOnMouseUp = false;
+                    SetRoutingTriggerHitTest(true);
+                    if (BtnToggleAudioRouting != null && BtnToggleAudioRouting.IsChecked == true)
+                    {
+                        BtnToggleAudioRouting.IsChecked = false;
+                        if (TxtRoutingBtnLabel != null) TxtRoutingBtnLabel.Text = "音频路由设置";
+                        if (IconRoutingArrow != null) IconRoutingArrow.Data = Geometry.Parse("M 0.5,1.2 L 3.5,4.2 L 6.5,1.2");
+                    }
+                }
+                if ((PopupPlayHistory == null || !PopupPlayHistory.IsOpen) &&
+                    (_restoreHistoryTriggerOnMouseUp || (BtnPlayHistory != null && (!BtnPlayHistory.IsHitTestVisible || BtnPlayHistory.IsChecked == true))))
+                {
+                    _restoreHistoryTriggerOnMouseUp = false;
+                    SetHistoryTriggerHitTest(true);
+                    if (BtnPlayHistory != null && BtnPlayHistory.IsChecked == true)
+                    {
+                        BtnPlayHistory.IsChecked = false;
+                    }
+                }
+            }
             UpdateBroadcastClock();
             UpdateBroadcastClockPulse();
 
@@ -7297,6 +8885,51 @@ namespace LiveDeck
                 TransportWaveform.Peaks = null;
                 TransportWaveform.SetState(durMs > 0 ? (double)st.DeckPositionMs / durMs : 0.0, 0.0, true, false, false, 0.0);
                 RefreshBroadcastAutoBarUi();
+            }
+            else if (st.DeckIsPlaying != 0 && st.DeckActiveSlot == SpecialSlotQueueFile)
+            {
+                bool enteredSpecial = (_lastDeckNativeSlot != SpecialSlotQueueFile);
+                bool prevPaused = _lastDeckPaused;
+                _lastActiveSlot = -1;
+                _lastDeckNativeSlot = SpecialSlotQueueFile;
+                _wasSpecialSlotPlaying = true;
+                _lastDeckPaused = (st.DeckIsPaused != 0);
+                _lastDeckDuckAutoPaused = (st.DeckDuckAutoPaused != 0 && !_lastDeckPaused);
+                if (enteredSpecial || prevPaused != _lastDeckPaused)
+                {
+                    UpdateStopHotkeyLabel();
+                    UpdateSignalFlowDisplay();
+                }
+                _lastDeckPosMs = st.DeckPositionMs;
+                int durMs = st.DeckDurationMs > 0 ? st.DeckDurationMs : _activeQueueFileDurMs;
+                _lastDeckDurMs = durMs;
+                TxtNowPlaying.Text = string.Format("{0} · {1}",
+                    _lastDeckPaused ? "已暂停 · 队列连播" : (_lastDeckDuckAutoPaused ? "闪避暂停 · 队列连播" : "队列连播"),
+                    _activeQueueTrackName);
+                TxtNowTime.Text = string.Format("{0} / {1}", FormatMs(st.DeckPositionMs), FormatMs(durMs));
+                if (TxtNowRemaining != null) TxtNowRemaining.Text = string.Format("剩余 {0}", FormatMs(Math.Max(0, durMs - st.DeckPositionMs)));
+                TransportWaveform.Peaks = null;
+                TransportWaveform.SetState(durMs > 0 ? (double)st.DeckPositionMs / durMs : 0.0, 0.0, true, _lastDeckPaused, false, 0.0);
+
+                // V-shaped sequential fade-out -> breath -> fade-in to next item in queue (zero overlap)
+                bool hasNextQueued = (GetSelectedDeckPlayMode() == 3 && _playQueue.Count > 0);
+                int fadeHalfMs = GetSequentialFadeHalfMs();
+                if (hasNextQueued && !_lastDeckPaused && !_lastDeckDuckAutoPaused &&
+                    fadeHalfMs > 0 && durMs > 4000 && st.DeckIsFadingOut == 0 && _pendingTransition == null &&
+                    _activeQueueFileCrossfadedId != _activeQueueFileInstanceId)
+                {
+                    int remMs = Math.Max(0, durMs - st.DeckPositionMs);
+                    if (remMs <= fadeHalfMs)
+                    {
+                        _activeQueueFileCrossfadedId = _activeQueueFileInstanceId;
+                        _queueFileAdvancePending = false;
+                        BeginSequentialTransition(new PendingDeckTransition
+                        {
+                            Kind = PendingTransitionKind.PlayQueueNext,
+                            FadeInMs = fadeHalfMs
+                        }, fadeHalfMs, _playQueue[0].DisplayName);
+                    }
+                }
             }
             else if (st.DeckIsPlaying != 0 && st.DeckActiveSlot == SpecialSlotFolderTrack)
             {
@@ -7400,15 +9033,16 @@ namespace LiveDeck
                 }
                 UpdateIntroCountdownUi(activeSlotCfg, st.DeckPositionMs);
 
-                // List Auto-Advance (列表连播) OR Broadcast Program Queue auto-advance (V-shaped zero-overlap)
+                // Priority: Broadcast Auto Queue > User Play Queue (mode 3, non-empty) > List Auto-Advance (mode 2)
                 bool inAutoQueue = (_autoPhase == AutoBroadcastPhase.PlayingProgramQueue && _settings.BroadcastPlaylistSource == 0);
-                if ((inAutoQueue || GetSelectedDeckPlayMode() == 2) && !_lastDeckPaused && !_lastDeckDuckAutoPaused && st.DeckIsFadingOut == 0 && _pendingTransition == null)
+                bool inUserPlayQueue = !inAutoQueue && (GetSelectedDeckPlayMode() == 3 && _playQueue.Count > 0);
+                if ((inAutoQueue || inUserPlayQueue || GetSelectedDeckPlayMode() == 2) && !_lastDeckPaused && !_lastDeckDuckAutoPaused && st.DeckIsFadingOut == 0 && _pendingTransition == null)
                 {
                     int remMs = Math.Max(0, effEndMs - st.DeckPositionMs);
                     int fadeHalfMs = GetSequentialFadeHalfMs();
                     // Always arm EOF fallback so short tracks (<= 4.0s) or VBR early EOF still auto-advance cleanly
                     _autoAdvanceOnEofPending = true;
-                    _eofNextSlotToPlay = inAutoQueue ? -99 : FindNextLoadedSlot(st.DeckActiveSlot);
+                    _eofNextSlotToPlay = inAutoQueue ? -99 : (inUserPlayQueue ? -98 : FindNextLoadedSlot(st.DeckActiveSlot));
 
                     if (fadeHalfMs > 0 && effRangeDur > 4000 && remMs <= fadeHalfMs && _autoAdvancedPlayId != _playInstanceId)
                     {
@@ -7422,6 +9056,16 @@ namespace LiveDeck
                                 FadeInMs = fadeHalfMs,
                                 PreserveAutoQueue = true
                             }, fadeHalfMs, "下一首节目单曲目");
+                        }
+                        else if (inUserPlayQueue)
+                        {
+                            _autoAdvanceOnEofPending = false;
+                            _autoAdvancedPlayId = _playInstanceId;
+                            BeginSequentialTransition(new PendingDeckTransition
+                            {
+                                Kind = PendingTransitionKind.PlayQueueNext,
+                                FadeInMs = fadeHalfMs
+                            }, fadeHalfMs, _playQueue[0].DisplayName);
                         }
                         else
                         {
@@ -7461,6 +9105,10 @@ namespace LiveDeck
                     {
                         TxtNowPlaying.Text = string.Format("换气过渡中 · 即将淡入 [{0:00}] {1}",
                             _pendingTransition.SlotIndex + 1, _settings.SongSlots[_pendingTransition.SlotIndex].DisplayName);
+                    }
+                    else if (_pendingTransition.Kind == PendingTransitionKind.PlayQueueNext && _playQueue.Count > 0)
+                    {
+                        TxtNowPlaying.Text = "换气过渡中 · 即将淡入下一首待播：" + _playQueue[0].DisplayName;
                     }
                     else
                     {
@@ -7545,6 +9193,11 @@ namespace LiveDeck
                     UpdateSignalFlowDisplay();
                 }
             }
+            else if (_queueFileAdvancePending && _lastDeckNativeSlot == SpecialSlotQueueFile && GetSelectedDeckPlayMode() == 3 && _playQueue.Count > 0)
+            {
+                _queueFileAdvancePending = false;
+                StartNextPlayQueueItem(useFadeIn: false);
+            }
             else if (_autoFolderAdvancePending && _autoPhase == AutoBroadcastPhase.PlayingProgramQueue)
             {
                 _autoFolderAdvancePending = false;
@@ -7552,11 +9205,19 @@ namespace LiveDeck
             }
             else if (_wasSpecialSlotPlaying)
             {
+                bool continueListFromQueueFile = (_lastDeckNativeSlot == SpecialSlotQueueFile && _queueFileAdvancePending && GetSelectedDeckPlayMode() == 2);
+                _queueFileAdvancePending = false;
                 ResetTransportUiToIdle();
+                if (continueListFromQueueFile)
+                {
+                    int firstLoaded = FindNextLoadedSlot(-1);
+                    if (firstLoaded >= 0) TriggerSlot(firstLoaded, forceRestart: true);
+                }
             }
             else if (_lastActiveSlot >= 0)
             {
                 bool shouldAutoQueue = _autoAdvanceOnEofPending && _eofNextSlotToPlay == -99 && _autoPhase == AutoBroadcastPhase.PlayingProgramQueue;
+                bool shouldUserQueue = _autoAdvanceOnEofPending && _eofNextSlotToPlay == -98 && GetSelectedDeckPlayMode() == 3 && _playQueue.Count > 0;
                 bool shouldAutoNext = _autoAdvanceOnEofPending && GetSelectedDeckPlayMode() == 2 && _eofNextSlotToPlay >= 0;
                 int nextIdx = _eofNextSlotToPlay;
                 _autoAdvanceOnEofPending = false;
@@ -7567,6 +9228,10 @@ namespace LiveDeck
                 if (shouldAutoQueue)
                 {
                     StartNextProgramTrack(useFadeIn: false);
+                }
+                else if (shouldUserQueue)
+                {
+                    StartNextPlayQueueItem(useFadeIn: false);
                 }
                 else if (shouldAutoNext && nextIdx >= 0 && nextIdx < _settings.SongSlots.Count)
                 {
@@ -8232,7 +9897,11 @@ namespace LiveDeck
         private void BtnFadeStop_Click(object sender, RoutedEventArgs e)
         {
             ClearPendingTransition();
-            bool canFadeActive = (_lastActiveSlot >= 0 || _lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotTimeSignal);
+            _autoAdvanceOnEofPending = false;
+            _eofNextSlotToPlay = -1;
+            _queueFileAdvancePending = false;
+            _autoFolderAdvancePending = false;
+            bool canFadeActive = (_lastActiveSlot >= 0 || _lastDeckNativeSlot == SpecialSlotFolderTrack || _lastDeckNativeSlot == SpecialSlotQueueFile || _lastDeckNativeSlot == SpecialSlotTimeSignal);
             if (canFadeActive && !_lastDeckPaused)
             {
                 if (_lastDeckNativeSlot == SpecialSlotTimeSignal)
@@ -8240,6 +9909,8 @@ namespace LiveDeck
                     CancelAutoBroadcastFlow(keepPlayingQueue: false);
                 }
                 AudioEngineNative.MMM_DeckFadeOutStop(2000);
+                _lastIsFadingOut = true;
+                UpdateTransportLampStates(true);
                 TxtFooterStatus.Text = "↘ 正在 2.0 秒内平滑淡出并停止归零...";
             }
             else if (canFadeActive)

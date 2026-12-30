@@ -2296,6 +2296,14 @@ public:
         StopBothChannelsLocked();
     }
 
+    static int RemapMovedSlotIndex(int idx, int fromIdx, int toIdx) {
+        if (idx < 0 || fromIdx < 0 || toIdx < 0 || fromIdx == toIdx) return idx;
+        if (idx == fromIdx) return toIdx;
+        if (fromIdx < toIdx && idx > fromIdx && idx <= toIdx) return idx - 1;
+        if (fromIdx > toIdx && idx >= toIdx && idx < fromIdx) return idx + 1;
+        return idx;
+    }
+
     void DeckRemapAfterSlotRemoved(int removedSlotIndex) {
         if (removedSlotIndex < 0) return;
         for (int ch = 0; ch < 2; ++ch) {
@@ -2304,6 +2312,18 @@ public:
                 if (decks_[ch].activeSlot.compare_exchange_weak(cur, cur - 1)) {
                     break;
                 }
+            }
+        }
+    }
+
+    void DeckRemapAfterSlotMoved(int fromSlotIndex, int toSlotIndex) {
+        if (fromSlotIndex < 0 || toSlotIndex < 0 || fromSlotIndex == toSlotIndex) return;
+        for (int ch = 0; ch < 2; ++ch) {
+            int cur = decks_[ch].activeSlot.load();
+            for (;;) {
+                int next = RemapMovedSlotIndex(cur, fromSlotIndex, toSlotIndex);
+                if (next == cur) break;
+                if (decks_[ch].activeSlot.compare_exchange_weak(cur, next)) break;
             }
         }
     }
@@ -2334,6 +2354,16 @@ public:
             if (pflActiveSlot_.compare_exchange_weak(cur, cur - 1)) {
                 break;
             }
+        }
+    }
+
+    void PflRemapAfterSlotMoved(int fromSlotIndex, int toSlotIndex) {
+        if (fromSlotIndex < 0 || toSlotIndex < 0 || fromSlotIndex == toSlotIndex) return;
+        int cur = pflActiveSlot_.load();
+        for (;;) {
+            int next = RemapMovedSlotIndex(cur, fromSlotIndex, toSlotIndex);
+            if (next == cur) break;
+            if (pflActiveSlot_.compare_exchange_weak(cur, next)) break;
         }
     }
 
@@ -5558,6 +5588,10 @@ MMM_API void __cdecl MMM_DeckRemapAfterSlotRemoved(int removedSlotIndex) {
     AudioEngine::Instance().DeckRemapAfterSlotRemoved(removedSlotIndex);
 }
 
+MMM_API void __cdecl MMM_DeckRemapAfterSlotMoved(int fromSlotIndex, int toSlotIndex) {
+    AudioEngine::Instance().DeckRemapAfterSlotMoved(fromSlotIndex, toSlotIndex);
+}
+
 MMM_API void __cdecl MMM_DeckSetLoop(int loop) {
     AudioEngine::Instance().DeckSetLoop(loop);
 }
@@ -5580,6 +5614,10 @@ MMM_API void __cdecl MMM_PflSetGain(float gain) {
 
 MMM_API void __cdecl MMM_PflRemapAfterSlotRemoved(int removedSlotIndex) {
     AudioEngine::Instance().PflRemapAfterSlotRemoved(removedSlotIndex);
+}
+
+MMM_API void __cdecl MMM_PflRemapAfterSlotMoved(int fromSlotIndex, int toSlotIndex) {
+    AudioEngine::Instance().PflRemapAfterSlotMoved(fromSlotIndex, toSlotIndex);
 }
 
 MMM_API int __cdecl MMM_ProbeAudioDurationMs(const wchar_t* filePath) {

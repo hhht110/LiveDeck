@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:LiveDeck"
-        Title="LiveDeck v4.0.0 主播快捷调音台 · 外界文化传媒制作"
+        Title="LiveDeck v4.1.0 主播快捷调音台 · 外界文化传媒制作"
         Icon="pack://application:,,,/Assets/app.ico"
         Width="1320"
         Height="880"
@@ -27,7 +27,9 @@
         StateChanged="Window_StateChanged"
         LocationChanged="Window_LocationChanged"
         PreviewKeyDown="Window_PreviewKeyDown"
-        PreviewMouseDown="Window_PreviewMouseDown">
+        PreviewMouseDown="Window_PreviewMouseDown"
+        PreviewMouseMove="Window_PreviewMouseMove"
+        PreviewMouseLeftButtonUp="Window_PreviewMouseLeftButtonUp">
     <shell:WindowChrome.WindowChrome>
         <shell:WindowChrome CaptionHeight="56"
                             ResizeBorderThickness="6"
@@ -64,11 +66,11 @@
                             <TextBlock Text="主播快捷调音台" FontSize="11" FontWeight="SemiBold" Foreground="#334155"/>
                         </Border>
                         <Border Background="#EEFDF4" BorderBrush="#86EFAC" BorderThickness="1" CornerRadius="4" Padding="6,1.5" Margin="6,0,0,0" VerticalAlignment="Center"
-                                ToolTip="当前软件版本：LiveDeck v4.0.0（广播自动报时与节目单版）">
+                                ToolTip="当前软件版本：LiveDeck v4.1.0（待播队列连播与跨屏拖拽排序版）">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="5" Height="5" Fill="#16A34A" Margin="0,0,4,0" VerticalAlignment="Center"
                                          UseLayoutRounding="False" SnapsToDevicePixels="False"/>
-                                <TextBlock Text="v4.0.0" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="Bold" Foreground="#15803D"/>
+                                <TextBlock Text="v4.1.0" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="Bold" Foreground="#15803D"/>
                             </StackPanel>
                         </Border>
                         <TextBlock Text="· 外界文化传媒制作" FontSize="11.5" Foreground="#475569" Margin="9,0,0,0" VerticalAlignment="Center"/>
@@ -1070,19 +1072,111 @@
                                 </Border>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Border Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,10,0">
+                                <Border Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,8,0">
                                     <StackPanel Orientation="Horizontal">
                                         <RadioButton x:Name="RbPlaySingleStop" GroupName="DeckPlayMode" Tag="0" Content="单曲停"
-                                                     Style="{StaticResource SegmentRadio}" Padding="9,3.5" FontSize="11"
+                                                     Style="{StaticResource SegmentRadio}" Padding="8,3.5" FontSize="11"
                                                      Checked="DeckPlayMode_Checked" ToolTip="播完当前歌曲自动停止"/>
                                         <RadioButton x:Name="RbPlaySingleLoop" GroupName="DeckPlayMode" Tag="1" Content="单曲循环"
-                                                     Style="{StaticResource SegmentRadio}" Padding="9,3.5" FontSize="11"
+                                                     Style="{StaticResource SegmentRadio}" Padding="8,3.5" FontSize="11"
                                                      Checked="DeckPlayMode_Checked" ToolTip="单曲循环播放当前歌曲（如有自定义起点，从起点循环）"/>
                                         <RadioButton x:Name="RbPlayListAuto" GroupName="DeckPlayMode" Tag="2" Content="列表连播"
-                                                     Style="{StaticResource SegmentRadio}" Padding="9,3.5" FontSize="11"
+                                                     Style="{StaticResource SegmentRadio}" Padding="8,3.5" FontSize="11"
                                                      Checked="DeckPlayMode_Checked" ToolTip="播完自动切换下一首；开启「淡出再淡入」时自动先淡出旧歌再淡入新歌（绝不混叠）"/>
+                                        <RadioButton x:Name="RbPlayQueue" GroupName="DeckPlayMode" Tag="3" Content="队列连播"
+                                                     Style="{StaticResource SegmentRadio}" Padding="8,3.5" FontSize="11" Opacity="0.70"
+                                                     Checked="DeckPlayMode_Checked"
+                                                     Click="RbPlayQueue_Click"
+                                                     MouseRightButtonUp="RbPlayQueue_MouseRightButtonUp"
+                                                     ToolTip="临时待播队列：向队列加歌后自动亮起并优先连播，播完或切回其他模式自动恢复原设置（点击展开/收起待播队列）"/>
                                     </StackPanel>
                                 </Border>
+                                <Popup x:Name="PlayQueuePopup"
+                                       PlacementTarget="{Binding ElementName=RbPlayQueue}"
+                                       Placement="Bottom"
+                                       HorizontalOffset="-220"
+                                       VerticalOffset="6"
+                                       StaysOpen="False"
+                                       AllowsTransparency="True"
+                                       PopupAnimation="Fade"
+                                       Closed="PlayQueuePopup_Closed">
+                                    <Grid Margin="10,6,12,14" Width="430">
+                                        <Border Background="#FFFFFF" CornerRadius="11" IsHitTestVisible="False">
+                                            <Border.Effect>
+                                                <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Color="#0F172A" Opacity="0.28"/>
+                                            </Border.Effect>
+                                        </Border>
+                                        <Border Background="#F4F7FB" BorderBrush="#C2CEE0" BorderThickness="1,1,1,2" CornerRadius="11" Padding="12,10">
+                                            <StackPanel>
+                                                <Grid Margin="0,0,0,8">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <TextBlock Text="待播队列" FontSize="13.5" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center"/>
+                                                        <Border Background="#EFF6FF" BorderBrush="#93C5FD" BorderThickness="1" CornerRadius="10"
+                                                                Padding="7,1.5" Margin="7,0,0,0" VerticalAlignment="Center">
+                                                            <TextBlock x:Name="TxtQueuePopupCount" Text="0 首" Style="{StaticResource MonoNumText}"
+                                                                       FontSize="10.5" FontWeight="Bold" Foreground="#1D4ED8"/>
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                        <Button Content="＋ 添加歌曲" Style="{StaticResource TactileGrayButton}"
+                                                                Padding="9,3" FontSize="11" Margin="0,0,5,0"
+                                                                Click="BtnQueueAddFiles_Click" ToolTip="从本地选择一首或多首音频加入待播队列（支持 Ctrl/Shift 多选，不占右侧快捷键槽位）"/>
+                                                        <Button x:Name="BtnQueueClear" Content="清空" Style="{StaticResource TactileGrayButton}"
+                                                                Padding="8,3" FontSize="11" Click="BtnQueueClear_Click"
+                                                                ToolTip="清空待播队列并自动恢复原播控模式"/>
+                                                    </StackPanel>
+                                                </Grid>
+
+                                                <Border Background="#181C24" BorderBrush="#0F172A" BorderThickness="1" CornerRadius="7"
+                                                        Padding="9,6" Margin="0,0,0,8">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*"/>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock x:Name="TxtQueueNowPlaying" Grid.Column="0" Text="当前未播放歌曲"
+                                                                   FontSize="11.5" FontWeight="SemiBold" Foreground="#E2E8F0"
+                                                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
+                                                        <Button x:Name="BtnQueueSkipNext" Grid.Column="1"
+                                                                Style="{StaticResource DarkBlueButton}" Padding="8,3"
+                                                                Click="BtnQueueSkipNext_Click" ToolTip="立即按「淡出再淡入」切入队列第一首">
+                                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                <TextBlock Text="切下一首" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                                                <Path Data="M 0,0.5 L 4.5,4 L 0,7.5 Z M 5.5,0.5 V 7.5"
+                                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                      StrokeThickness="1.2" Width="7.5" Height="8" Stretch="Uniform"
+                                                                      VerticalAlignment="Center"/>
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </Grid>
+                                                </Border>
+
+                                                <Border Background="#FFFFFF" BorderBrush="#D5DCE6" BorderThickness="1" CornerRadius="8" Padding="6,6">
+                                                    <Grid x:Name="PlayQueueListHostGrid"
+                                                          ClipToBounds="True"
+                                                          PreviewMouseMove="PlayQueueListHostGrid_PreviewMouseMove"
+                                                          PreviewMouseLeftButtonUp="PlayQueueListHostGrid_PreviewMouseLeftButtonUp"
+                                                          LostMouseCapture="PlayQueueListHostGrid_LostMouseCapture">
+                                                        <ScrollViewer x:Name="PlayQueueScrollViewer" MaxHeight="260" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                                            <StackPanel x:Name="ListPlayQueuePopup"/>
+                                                        </ScrollViewer>
+                                                        <Border x:Name="QueuePopupDragLine" Height="3" CornerRadius="1.5"
+                                                                Background="#2563EB" VerticalAlignment="Top" Margin="2,0,6,0"
+                                                                IsHitTestVisible="False" Visibility="Collapsed">
+                                                            <Border.Effect>
+                                                                <DropShadowEffect BlurRadius="6" ShadowDepth="0" Color="#2563EB" Opacity="0.55"/>
+                                                            </Border.Effect>
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+
+                                                <TextBlock x:Name="TxtQueueFallbackHint" Text="上下拖动行可排序 · 队列播完自动恢复原模式（单曲停）"
+                                                           FontSize="10.5" Foreground="#64748B" Margin="2,7,2,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </Popup>
                                 <Button x:Name="BtnRemoveSlot" Content="－ 减少" Style="{StaticResource TactileGrayButton}" Margin="0,0,6,0"
                                         Padding="11,4.5" Click="BtnRemoveSlot_Click" ToolTip="移除最后一个歌曲候选槽（最少 1 个）"/>
                                 <Button x:Name="BtnAddSlot" Content="＋ 添加" Style="{StaticResource TactileGrayButton}"
@@ -1344,7 +1438,10 @@
                         </StackPanel>
 
                         <!-- Row 2: Exact-Fill Whole-Slot Song Pads -->
-                        <Grid x:Name="SongPadsHostGrid" Grid.Row="2" SizeChanged="SongPadsHostGrid_SizeChanged">
+                        <Grid x:Name="SongPadsHostGrid" Grid.Row="2" SizeChanged="SongPadsHostGrid_SizeChanged"
+                              PreviewMouseMove="SongPadsHostGrid_PreviewMouseMove"
+                              PreviewMouseLeftButtonUp="SongPadsHostGrid_PreviewMouseLeftButtonUp"
+                              LostMouseCapture="SongPadsHostGrid_LostMouseCapture">
                             <ScrollViewer x:Name="SongPadsScrollViewer"
                                           VerticalAlignment="Stretch"
                                           VerticalScrollBarVisibility="Auto"
@@ -1355,6 +1452,31 @@
                                           PreviewMouseWheel="SongPadsScrollViewer_PreviewMouseWheel">
                                 <StackPanel x:Name="SongPadsPanel"/>
                             </ScrollViewer>
+                            <Grid x:Name="PadDragOverlay" Visibility="Collapsed" IsHitTestVisible="False" ClipToBounds="True">
+                                <Grid x:Name="PadDragInsertLineHost" VerticalAlignment="Top" Margin="0,0,8,0">
+                                    <Border x:Name="PadDragInsertLine" Height="4" CornerRadius="2"
+                                            Background="#2563EB" VerticalAlignment="Center">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="8" ShadowDepth="0" Color="#2563EB" Opacity="0.65"/>
+                                        </Border.Effect>
+                                    </Border>
+                                    <Border x:Name="PadDragInsertTag" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                            Background="#2563EB" CornerRadius="9" Padding="7,1.5" Margin="0,0,10,0">
+                                        <TextBlock x:Name="TxtPadDragInsertTag" Text="插入 02 号位"
+                                                   FontSize="10" FontWeight="Bold" Foreground="#FFFFFF"/>
+                                    </Border>
+                                </Grid>
+                                <Border x:Name="PadDragGhostCard" VerticalAlignment="Top" HorizontalAlignment="Left"
+                                        Background="#181C24" BorderBrush="#3B82F6" BorderThickness="1.5"
+                                        CornerRadius="8" Padding="10,5.5" Opacity="0.95" MaxWidth="420">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Color="#0F172A" Opacity="0.45"/>
+                                    </Border.Effect>
+                                    <TextBlock x:Name="TxtPadDragGhost" Text="⇅ 拖动 [09] 曲名 → 移至 02 号位"
+                                               FontSize="11.5" FontWeight="SemiBold" Foreground="#F8FAFC"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </Border>
+                            </Grid>
                         </Grid>
 
                         <!-- Row 3: Master OLED Transport Screen + Hardware Tactile Buttons -->
@@ -1379,19 +1501,29 @@
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
                                             <TextBlock x:Name="TxtNowPlaying" Grid.Column="0" Text="当前未播放歌曲 — 点击任意槽位或按快捷键立刻播放"
                                                        FontSize="12.5" FontWeight="SemiBold" Foreground="#F8FAFC" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                                            <Border x:Name="IntroCountdownBadge" Grid.Column="1" Visibility="Collapsed"
+                                            <Border x:Name="NextUpBadge" Grid.Column="1" Visibility="Collapsed"
+                                                    Background="#172554" BorderBrush="#3B82F6" BorderThickness="1" CornerRadius="5"
+                                                    Padding="7,1.5" Margin="8,0,0,0" VerticalAlignment="Center" MaxWidth="155"
+                                                    Cursor="Hand" MouseLeftButtonUp="NextUpBadge_MouseLeftButtonUp"
+                                                    ToolTip="点击查看或管理待播队列">
+                                                <TextBlock x:Name="TxtNextUpBadge" Text="下一首：--"
+                                                           FontSize="10.8" FontWeight="SemiBold" Foreground="#BFDBFE"
+                                                           TextTrimming="CharacterEllipsis"/>
+                                            </Border>
+                                            <Border x:Name="IntroCountdownBadge" Grid.Column="2" Visibility="Collapsed"
                                                     Background="#451A03" BorderBrush="#F59E0B" BorderThickness="1" CornerRadius="5"
                                                     Padding="8,1.5" Margin="8,0,0,0" VerticalAlignment="Center">
                                                 <TextBlock x:Name="TxtIntroCountdown" Text="距离音乐高潮部分 00:14"
                                                            Style="{StaticResource MonoNumText}" FontSize="12.5" FontWeight="Bold" Foreground="#FCD34D"/>
                                             </Border>
-                                            <TextBlock x:Name="TxtNowTime" Grid.Column="2" Text="00:00 / 00:00"
+                                            <TextBlock x:Name="TxtNowTime" Grid.Column="3" Text="00:00 / 00:00"
                                                        Style="{StaticResource MonoNumText}" FontSize="11.5" Foreground="#DCE6F2"
                                                        VerticalAlignment="Center" Margin="10,0,10,0"/>
-                                            <TextBlock x:Name="TxtNowRemaining" Grid.Column="3" Text="剩余 00:00"
+                                            <TextBlock x:Name="TxtNowRemaining" Grid.Column="4" Text="剩余 00:00"
                                                        Style="{StaticResource MonoNumText}" FontSize="11" Foreground="#9EB2C9"
                                                        VerticalAlignment="Center"/>
                                         </Grid>

@@ -348,6 +348,27 @@ int wmain() {
         stPace.deckIsPlaying, stPace.deckPositionMs, stPace.deckLevel, paceOk ? 1 : 0);
     MMM_DeckStop();
 
+    wprintf(L"\n=== Test 6l: Live Slot Move Remap (09 -> 02 while playing) ===\n");
+    int mvStart = MMM_DeckPlayFileTrim(8, wav1, 0, 0, 0, 1.0f, 0, err, 512);
+    Sleep(180);
+    MMM_DeckRemapAfterSlotMoved(8, 1); // 09 (idx 8) -> 02 (idx 1)
+    MMM_RuntimeStatus stMv1{};
+    MMM_GetStatus(&stMv1);
+    MMM_DeckRemapAfterSlotMoved(0, 5); // 01 (idx 0) -> 06 (idx 5): idx 1 shifts to 0
+    MMM_RuntimeStatus stMv2{};
+    MMM_GetStatus(&stMv2);
+    MMM_DeckRemapAfterSlotMoved(4, 0); // 05 (idx 4) -> 01 (idx 0): idx 0 shifts to 1
+    MMM_RuntimeStatus stMv3{};
+    MMM_GetStatus(&stMv3);
+    bool moveRemapOk = (mvStart == 1) &&
+                       (stMv1.deckIsPlaying == 1) && (stMv1.deckActiveSlot == 1) && (stMv1.deckLevel > 0.05f) &&
+                       (stMv2.deckIsPlaying == 1) && (stMv2.deckActiveSlot == 0) &&
+                       (stMv3.deckIsPlaying == 1) && (stMv3.deckActiveSlot == 1);
+    wprintf(L"MoveRemap: mv1=%d mv2=%d mv3=%d play=%d lvl=%.3f ok=%d\n",
+        stMv1.deckActiveSlot, stMv2.deckActiveSlot, stMv3.deckActiveSlot,
+        stMv3.deckIsPlaying, stMv3.deckLevel, moveRemapOk ? 1 : 0);
+    MMM_DeckStop();
+
     wprintf(L"\n=== Test 7: Rapid 30x Alternating Switch Stress Test ===\n");
     DWORD tSw0 = GetTickCount();
     bool rapidApiOk = true;
@@ -387,7 +408,7 @@ int wmain() {
                stP2.deckPositionMs == stP1.deckPositionMs &&
                stR.deckIsPaused == 0 && stR.deckPositionMs >= stP2.deckPositionMs &&
                st2.deckIsPlaying == 1 && st2.deckActiveSlot == 1 && monOk == 1 && pflTestOk && micMuteOk && bcastOk && recTestOk &&
-               trimTestOk && masterGainOk && masterMuteOk && sfxTestOk && seqFadeOk && paceOk &&
+               trimTestOk && masterGainOk && masterMuteOk && sfxTestOk && seqFadeOk && paceOk && moveRemapOk &&
                rapidApiOk && dtSwitch < 200 &&
                stRapid.deckIsPlaying == 1 && stRapid.deckActiveSlot == 1 && stRapid.deckLevel > 0.05f &&
                dspSelfTestOk == 1);

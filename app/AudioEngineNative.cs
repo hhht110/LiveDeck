@@ -313,6 +313,9 @@ namespace LiveDeck
         public static extern void MMM_DeckRemapAfterSlotRemoved(int removedSlotIndex);
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern void MMM_DeckRemapAfterSlotMoved(int fromSlotIndex, int toSlotIndex);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern void MMM_DeckSetPaused(int paused);
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
@@ -350,6 +353,9 @@ namespace LiveDeck
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern void MMM_PflRemapAfterSlotRemoved(int removedSlotIndex);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern void MMM_PflRemapAfterSlotMoved(int fromSlotIndex, int toSlotIndex);
 
         public static bool PflPlayFile(int slotIndex, string filePath, int startPositionMs, string monitorDeviceId, float gain, out string error)
         {
