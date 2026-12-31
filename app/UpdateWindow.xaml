@@ -1,0 +1,125 @@
+<Window x:Class="LiveDeck.UpdateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="LiveDeck 在线更新"
+        Width="528"
+        SizeToContent="Height"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="Microsoft YaHei UI, Segoe UI"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        RenderOptions.ClearTypeHint="Enabled"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing"
+        PreviewKeyDown="Window_PreviewKeyDown">
+    <Grid Margin="14">
+        <!-- Sibling drop shadow keeps text razor sharp -->
+        <Border Background="#2A020617" CornerRadius="12" IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="22" ShadowDepth="6" Direction="270" Color="#020617" Opacity="0.48" RenderingBias="Performance"/>
+            </Border.Effect>
+        </Border>
+
+        <!-- Solid Dark OLED Card -->
+        <Border Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="1.5" CornerRadius="12" Padding="0">
+            <StackPanel>
+                <!-- Header Bar (Draggable) -->
+                <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="0,0,0,1"
+                        CornerRadius="10.5,10.5,0,0" Padding="15,10,12,10"
+                        MouseLeftButtonDown="Header_MouseLeftButtonDown">
+                    <Grid>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="HeaderDot" Width="7.5" Height="7.5" CornerRadius="3.75"
+                                    Background="#38BDF8" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                            <TextBlock Text="LiveDeck 在线更新" FontSize="13.5" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                            <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="4"
+                                    Padding="6,1.5" Margin="9,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="TxtCurrentVersion" Text="当前 v4.3.1"
+                                           Style="{StaticResource MonoNumText}" FontSize="10.5" Foreground="#CBD5E1"/>
+                            </Border>
+                        </StackPanel>
+                        <Button x:Name="BtnClose" Content="×" Style="{StaticResource DarkOledButton}"
+                                HorizontalAlignment="Right" VerticalAlignment="Center"
+                                Width="28" Height="24" Padding="0" FontSize="14"
+                                Click="BtnClose_Click" ToolTip="关闭窗口"/>
+                    </Grid>
+                </Border>
+
+                <!-- Main Body -->
+                <StackPanel Margin="16,13,16,14">
+                    <!-- Status Headline -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="StatusDot" Width="9" Height="9" Fill="#38BDF8" Margin="0,0,8,0" VerticalAlignment="Center"
+                                 UseLayoutRounding="False" SnapsToDevicePixels="False"/>
+                        <TextBlock x:Name="TxtHeadline" Text="正在检查最新版本..." FontSize="14.5" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="TxtSubline" Text="更新源：update.tiaoyin.cc.cd（Cloudflare 加速，GitHub 官方校验）"
+                               FontSize="11.5" Foreground="#94A3B8" Margin="17,4,0,11" TextWrapping="Wrap"/>
+
+                    <!-- Release Notes Box -->
+                    <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="1" CornerRadius="8" Padding="12,10">
+                        <StackPanel>
+                            <ScrollViewer MaxHeight="210" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <TextBlock x:Name="TxtNotes" Text="正在从服务器获取更新说明，请稍候..."
+                                           FontSize="12" Foreground="#CBD5E1" LineHeight="19" TextWrapping="Wrap"/>
+                            </ScrollViewer>
+                            <Border x:Name="ShaRow" BorderBrush="#1E293B" BorderThickness="0,1,0,0"
+                                    Margin="0,8,0,0" Padding="0,7,0,0" Visibility="Collapsed">
+                                <TextBlock x:Name="TxtSha256" Text=""
+                                           Style="{StaticResource MonoNumText}" FontSize="10" Foreground="#64748B"
+                                           TextTrimming="CharacterEllipsis" ToolTip="官方 SHA-256 校验值"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Download Progress (Visible Only While Downloading/Verifying) -->
+                    <StackPanel x:Name="ProgressPanel" Margin="0,11,0,0" Visibility="Collapsed">
+                        <Grid Margin="0,0,0,5">
+                            <TextBlock x:Name="TxtProgressStage" Text="准备下载..." FontSize="11.5" Foreground="#E2E8F0" HorizontalAlignment="Left"/>
+                            <TextBlock x:Name="TxtProgressDetail" Text="0%" Style="{StaticResource MonoNumText}"
+                                       FontSize="11" Foreground="#93C5FD" HorizontalAlignment="Right"/>
+                        </Grid>
+                        <Border x:Name="ProgressTrackBorder" Height="8" CornerRadius="4" Background="#0F172A" BorderBrush="#334155" BorderThickness="1">
+                            <Border x:Name="ProgressFill" HorizontalAlignment="Left" Width="0" CornerRadius="3" Background="#2563EB"/>
+                        </Border>
+                    </StackPanel>
+
+                    <!-- Footer Actions -->
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <CheckBox x:Name="ChkAutoCheck" Grid.Column="0"
+                                  Content="启动时自动检查"
+                                  Style="{StaticResource DarkOledToggleSwitch}"
+                                  VerticalAlignment="Center"
+                                  Checked="ChkAutoCheck_Changed" Unchecked="ChkAutoCheck_Changed"
+                                  ToolTip="每次打开软件时在后台静默检查新版本；发现新版仅点亮顶栏版本号提示，绝不在直播中强更"/>
+
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnOpenGitHub" Content="GitHub 页面"
+                                    Style="{StaticResource DarkOledButton}"
+                                    Padding="10,5" FontSize="11.5" Margin="0,0,7,0"
+                                    Click="BtnOpenGitHub_Click" ToolTip="在浏览器中打开发布页面"/>
+                            <Button x:Name="BtnRecheckOrCancel" Content="重新检查"
+                                    Style="{StaticResource DarkOledButton}"
+                                    Padding="11,5" FontSize="11.5" Margin="0,0,7,0"
+                                    Click="BtnRecheckOrCancel_Click"/>
+                            <Button x:Name="BtnUpdateNow" Content="立即下载并更新"
+                                    Style="{StaticResource DarkBlueButton}"
+                                    Padding="13,5.5" FontSize="11.5" Visibility="Collapsed"
+                                    Click="BtnUpdateNow_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

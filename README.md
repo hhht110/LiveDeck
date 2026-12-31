@@ -1,6 +1,6 @@
 # LiveDeck · 主播快捷调音台
 
-[![Release](https://img.shields.io/badge/release-v4.3.0-16a34a?style=flat-square)](https://github.com/hhht110/LiveDeck/releases/tag/v4.3.0)
+[![Release](https://img.shields.io/badge/release-v4.3.1-16a34a?style=flat-square)](https://github.com/hhht110/LiveDeck/releases/tag/v4.3.1)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0284c7?style=flat-square)](#运行环境与依赖说明)
 [![License](https://img.shields.io/badge/license-MIT-475569?style=flat-square)](LICENSE)
 
@@ -44,8 +44,9 @@
 - **动态结束检测 + 全自动节目单衔接**：自动检测每条语音实际播放结束（不强行写死固定秒数），随后进入设定的自然留白（默认 1.8 秒）再平滑淡入切入节目单（支持从当前歌槽勾选或直接指定本地文件夹连播）。
 - **任意整点灵活替换**：右键任意小时按钮即可导入自定义音频或一键恢复默认内置语音（也可直接放入 `TimeSignals\00~23.mp3/.wav/.m4a/.flac`）。
 
-### 🔴 低体积高清节目留档录音
+### 🔴 低体积高清节目留档录音 & 安全在线更新
 - 调用 Windows 原生 Media Foundation 编码输出 **`.m4a`（AAC 48kHz 立体声）**，每小时仅约 30~40 MB；支持手动启停与「开台自动录音」，直接录制送给观众的最终混音总线（保存于 `Recordings/` 目录）。
+- **静默检测与防劫持安全在线更新**：每次启动后台静默检测新版本（可在更新弹窗中关闭），已是最新时顶栏仅显示清爽 `● v4.3.1`，仅在发现新版时才亮起 `↑ vX.X.X | 更新`；下载优先走 Cloudflare Worker 加速（GitHub 官方直连兜底），强制校验 **文件大小 + PE 头 + SHA-256 + 发布者 Authenticode 数字签名证书绑定**（即使域名被劫持也无法替换成篡改程序）；更新前自动停麦、封包录音并恢复原默认麦克风，**绝不在直播中强更或重启**。
 
 ---
 

@@ -113,6 +113,7 @@ namespace LiveDeck
         public float[] EqBandsDb { get; set; } = new float[EqPresets.BandCount];
         public bool HotkeysEnabled { get; set; } = true;
         public bool MinimizeToTray { get; set; } = true;
+        public bool AutoCheckUpdates { get; set; } = true;
         public bool AutoSwitchDefaultMic { get; set; } = true;
         public bool DeckLoopEnabled { get; set; } = false;
         public int DeckPlayMode { get; set; } = 0; // 0=单曲停, 1=单曲循环, 2=列表连播

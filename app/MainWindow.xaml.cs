@@ -908,6 +908,9 @@ namespace LiveDeck
         private MixMode _preMuteMixMode = MixMode.MicAndMusic;
         private bool _lastIsFadingOut;
         private bool _allowExit;
+        private UpdateReleaseInfo _latestUpdateInfo;
+        private bool _isCheckingUpdate;
+        private UpdateWindow _updateWindow;
         private bool _isInstallingVbCable;
         private NoticeActionKind _noticeAction = NoticeActionKind.None;
 
@@ -1173,6 +1176,11 @@ namespace LiveDeck
             _isInitializing = false;
             SyncExternalLoopbackHostMode(autoOpenGlass: false);
             RebuildSfxBar();
+            UpdateVersionBadgeVisual();
+            if (_settings != null && _settings.AutoCheckUpdates)
+            {
+                _ = CheckForUpdateSilentOnStartupAsync();
+            }
 
             bool hasVirtualCable = _renderDevices.Any(d => d.IsVirtualCable);
             if (!hasVirtualCable)
@@ -1620,6 +1628,106 @@ namespace LiveDeck
             CloseExtLoopbackGlassOverlay();
         }
 
+        private void UpdateVersionBadgeVisual(bool checking = false)
+        {
+            if (TxtVersionBadge == null || BtnVersionUpdate == null) return;
+
+            if (_latestUpdateInfo != null && _latestUpdateInfo.HasUpdate)
+            {
+                BtnVersionUpdate.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7));
+                BtnVersionUpdate.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD9, 0x77, 0x06));
+                BtnVersionUpdate.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x92, 0x40, 0x0E));
+                if (VersionBadgeDot != null) VersionBadgeDot.Visibility = Visibility.Collapsed;
+                if (IconVersionUpdate != null) IconVersionUpdate.Visibility = Visibility.Visible;
+                if (VersionBadgeSep != null)
+                {
+                    VersionBadgeSep.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
+                    VersionBadgeSep.Visibility = Visibility.Visible;
+                }
+                TxtVersionBadge.Text = _latestUpdateInfo.VersionText;
+                if (TxtVersionAction != null)
+                {
+                    TxtVersionAction.Text = "更新";
+                    TxtVersionAction.Visibility = Visibility.Visible;
+                }
+                BtnVersionUpdate.ToolTip = "发现新版本 " + _latestUpdateInfo.VersionText + " · 点击查看更新说明并一键升级";
+            }
+            else
+            {
+                BtnVersionUpdate.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7));
+                BtnVersionUpdate.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x16, 0xA3, 0x4A));
+                BtnVersionUpdate.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x14, 0x53, 0x2D));
+                if (VersionBadgeDot != null) VersionBadgeDot.Visibility = Visibility.Visible;
+                if (IconVersionUpdate != null) IconVersionUpdate.Visibility = Visibility.Collapsed;
+                if (VersionBadgeSep != null) VersionBadgeSep.Visibility = Visibility.Collapsed;
+                if (TxtVersionAction != null) TxtVersionAction.Visibility = Visibility.Collapsed;
+                string cur = UpdateService.GetCurrentVersionDisplay();
+                TxtVersionBadge.Text = cur;
+                BtnVersionUpdate.ToolTip = "当前版本：LiveDeck " + cur + " · 点击检查在线更新";
+            }
+        }
+
+        private async System.Threading.Tasks.Task CheckForUpdateSilentOnStartupAsync()
+        {
+            if (_isCheckingUpdate) return;
+            _isCheckingUpdate = true;
+            try
+            {
+                await System.Threading.Tasks.Task.Delay(2500);
+                var info = await UpdateService.CheckForUpdateAsync(System.Threading.CancellationToken.None);
+                _latestUpdateInfo = info;
+                UpdateVersionBadgeVisual();
+            }
+            catch
+            {
+                // Silent failure on startup: never interrupt live streaming
+            }
+            finally
+            {
+                _isCheckingUpdate = false;
+            }
+        }
+
+        private void BtnVersionUpdate_Click(object sender, RoutedEventArgs e)
+        {
+            if (_updateWindow != null)
+            {
+                if (_updateWindow.IsVisible)
+                {
+                    _updateWindow.Activate();
+                    return;
+                }
+                _updateWindow = null;
+            }
+
+            _updateWindow = new UpdateWindow(
+                _latestUpdateInfo,
+                _settings != null ? _settings.AutoCheckUpdates : true,
+                enabled =>
+                {
+                    if (_settings != null)
+                    {
+                        _settings.AutoCheckUpdates = enabled;
+                        SaveSettings();
+                    }
+                },
+                () => _isRunning,
+                info =>
+                {
+                    _latestUpdateInfo = info;
+                    UpdateVersionBadgeVisual();
+                },
+                () =>
+                {
+                    _allowExit = true;
+                    Close();
+                    Application.Current?.Shutdown(0);
+                });
+            _updateWindow.Owner = this;
+            _updateWindow.Closed += (s, args) => { _updateWindow = null; };
+            _updateWindow.Show();
+        }
+
         private void BtnClose_Click(object sender, RoutedEventArgs e)
         {
             Close();
@@ -1653,6 +1761,11 @@ namespace LiveDeck
                 _eqWindow.AllowClose = true;
                 _eqWindow.Close();
                 _eqWindow = null;
+            }
+            if (_updateWindow != null)
+            {
+                try { _updateWindow.Close(); } catch { }
+                _updateWindow = null;
             }
             ReleaseCoughMute(false);
             StopArchiveRecording(false);

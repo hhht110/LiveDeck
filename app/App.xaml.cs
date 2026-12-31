@@ -38,6 +38,51 @@ namespace LiveDeck
                 Environment.Exit(0);
                 return;
             }
+            if (e.Args != null && e.Args.Length >= 1 &&
+                string.Equals(e.Args[0], "--self-test-update", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    UpdateService.SimulatedCurrentVersion = "4.2.0";
+                    var info = UpdateService.CheckForUpdateAsync(System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+                    if (!info.HasUpdate || !info.HasValidSha256)
+                    {
+                        Console.WriteLine("SELF_TEST_FAIL: hasUpdate=" + info.HasUpdate + " shaValid=" + info.HasValidSha256);
+                        Environment.Exit(1);
+                        return;
+                    }
+                    Console.WriteLine("SELF_TEST_CHECK_OK: " + info.VersionText + " size=" + info.Size + " src=" + info.SourceDisplay);
+                    string staged = UpdateService.DownloadAndVerifyAsync(info, null, System.Threading.CancellationToken.None).GetAwaiter().GetResult();
+                    Console.WriteLine("SELF_TEST_VERIFY_OK: " + staged);
+                    string err;
+                    if (!UpdateService.LaunchSelfReplaceScript(staged, out err, relaunchAfterReplace: false))
+                    {
+                        Console.WriteLine("SELF_TEST_FAIL: launch=" + (err ?? "unknown"));
+                        Environment.Exit(1);
+                        return;
+                    }
+                    Console.WriteLine("SELF_TEST_STAGED_OK");
+                    Environment.Exit(0);
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine("SELF_TEST_FAIL: " + ex.Message);
+                    Environment.Exit(1);
+                }
+                return;
+            }
+
+            if (e.Args != null)
+            {
+                for (int i = 0; i < e.Args.Length - 1; i++)
+                {
+                    if (string.Equals(e.Args[i], "--test-update-from", StringComparison.OrdinalIgnoreCase))
+                    {
+                        UpdateService.SimulatedCurrentVersion = e.Args[i + 1];
+                        break;
+                    }
+                }
+            }
 
             base.OnStartup(e);
             NativeDllBootstrap.EnsureLoaded();
@@ -71,6 +116,7 @@ namespace LiveDeck
             }
 
             _ownsMutex = true;
+            UpdateService.CleanupStaleUpdateFiles();
             _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
 
             AppDomain.CurrentDomain.UnhandledException += (s, args) => SafeCleanup();
