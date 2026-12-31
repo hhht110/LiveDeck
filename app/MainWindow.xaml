@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:LiveDeck"
-        Title="LiveDeck v4.2.0 主播快捷调音台 · 外界文化传媒制作"
+        Title="LiveDeck v4.3.0 主播快捷调音台 · 外界文化传媒制作"
         Icon="pack://application:,,,/Assets/app.ico"
         Width="1320"
         Height="880"
@@ -66,11 +66,11 @@
                             <TextBlock Text="主播快捷调音台" FontSize="11" FontWeight="SemiBold" Foreground="#334155"/>
                         </Border>
                         <Border Background="#EEFDF4" BorderBrush="#86EFAC" BorderThickness="1" CornerRadius="4" Padding="6,1.5" Margin="6,0,0,0" VerticalAlignment="Center"
-                                ToolTip="当前软件版本：LiveDeck v4.2.0（流畅度优化、高窗自适应路由与安全加固版）">
+                                ToolTip="当前软件版本：LiveDeck v4.3.0（深色 OLED 外部内录浮层与景深虚化聚焦版）">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <Ellipse Width="5" Height="5" Fill="#16A34A" Margin="0,0,4,0" VerticalAlignment="Center"
                                          UseLayoutRounding="False" SnapsToDevicePixels="False"/>
-                                <TextBlock Text="v4.2.0" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="Bold" Foreground="#15803D"/>
+                                <TextBlock Text="v4.3.0" Style="{StaticResource MonoNumText}" FontSize="11" FontWeight="Bold" Foreground="#15803D"/>
                             </StackPanel>
                         </Border>
                         <TextBlock Text="· 外界文化传媒制作" FontSize="11.5" Foreground="#475569" Margin="9,0,0,0" VerticalAlignment="Center"/>
@@ -243,7 +243,7 @@
             </Border>
 
             <!-- Main 2-Column Symmetrical Dual-Card Console with Subtle 1px Center Axis Line -->
-            <Grid Grid.Row="1" Margin="16,11,16,11">
+            <Grid x:Name="MainBodyGrid" Grid.Row="1" Margin="16,11,16,11" Background="#E8ECF1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition x:Name="ColLeftMixer" Width="612"/>
                     <ColumnDefinition Width="18"/>
@@ -256,7 +256,7 @@
                            Margin="0,-11,0,-11" IsHitTestVisible="False"/>
 
                 <!-- LEFT COLUMN: Unified Ceramic White Master Card (Matches Right Song Deck Card!) -->
-                <ContentControl Grid.Column="0" Style="{StaticResource StudioCard}" Padding="14,11">
+                <ContentControl x:Name="LeftMixerCard" Grid.Column="0" Style="{StaticResource StudioCard}" Padding="14,11">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                   Focusable="False" FocusVisualStyle="{x:Null}">
                         <Grid MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
@@ -606,44 +606,69 @@
 
                                                         <Border BorderBrush="#E2E8F0" BorderThickness="0,1,0,0" Padding="0,7,0,0">
                                                             <StackPanel>
-                                                                <CheckBox x:Name="ChkExternalLoopback" Content="同时叠加外部软件内录（如 Chrome / 网易云 / PotPlayer）"
-                                                                          Style="{StaticResource ToggleSwitch}"
-                                                                          Checked="ExternalLoopback_Changed" Unchecked="ExternalLoopback_Changed"/>
-                                                                <StackPanel x:Name="PanelExternalLoopback" Visibility="Collapsed" Margin="0,7,0,0">
-                                                                    <Border Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,0,6">
-                                                                        <UniformGrid Columns="3">
-                                                                            <RadioButton x:Name="RbSrcInclude" GroupName="SrcMode" Content="指定软件" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
-                                                                            <RadioButton x:Name="RbSrcExclude" GroupName="SrcMode" Content="全系统(排除)" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
-                                                                            <RadioButton x:Name="RbSrcDevice" GroupName="SrcMode" Content="整个设备" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
-                                                                        </UniformGrid>
-                                                                    </Border>
-                                                                    <Grid>
-                                                                        <Grid.ColumnDefinitions>
-                                                                            <ColumnDefinition Width="*"/>
-                                                                            <ColumnDefinition Width="Auto"/>
-                                                                        </Grid.ColumnDefinitions>
-                                                                        <ComboBox x:Name="CmbProcessSource" DropDownOpened="CmbProcessSource_DropDownOpened" SelectionChanged="MusicTarget_Changed">
-                                                                            <ComboBox.ItemTemplate>
-                                                                                <DataTemplate>
-                                                                                    <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
-                                                                                </DataTemplate>
-                                                                            </ComboBox.ItemTemplate>
-                                                                        </ComboBox>
-                                                                        <ComboBox x:Name="CmbLoopbackDevice" Visibility="Collapsed" SelectionChanged="MusicTarget_Changed">
-                                                                            <ComboBox.ItemTemplate>
-                                                                                <DataTemplate>
-                                                                                    <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
-                                                                                </DataTemplate>
-                                                                            </ComboBox.ItemTemplate>
-                                                                        </ComboBox>
-                                                                        <Button x:Name="BtnRefreshProcs" Grid.Column="1" Content="刷新" Style="{StaticResource TactileGrayButton}"
-                                                                                Height="31" Margin="6,0,0,0" Click="BtnRefreshProcs_Click"/>
-                                                                    </Grid>
-                                                                    <CheckBox x:Name="ChkSyncExternalVol" Content="本地监听同步控制该软件音量（关闭/退出自动恢复原音量）"
-                                                                              Style="{StaticResource ToggleSwitch}" Margin="0,6,0,0"
-                                                                              Checked="SyncExternalVol_Changed" Unchecked="SyncExternalVol_Changed"
-                                                                              ToolTip="开启后，拖动「本地监听」滑块可直接控制网易云/QQ音乐等在你耳机里的音量（调到0%即耳机静音），而观众端仍保持「音乐输出」设定的完整音量"/>
-                                                                </StackPanel>
+                                                                <Grid x:Name="ExternalLoopbackHeaderRow">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <CheckBox x:Name="ChkExternalLoopback" Grid.Column="0"
+                                                                              Content="同时叠加外部软件内录（如 Chrome / 网易云 / PotPlayer）"
+                                                                              Style="{StaticResource ToggleSwitch}"
+                                                                              VerticalAlignment="Center"
+                                                                              Checked="ExternalLoopback_Changed" Unchecked="ExternalLoopback_Changed"/>
+                                                                    <Button x:Name="BtnExtLoopbackGlassTrigger" Grid.Column="1"
+                                                                            Style="{StaticResource DarkOledTriggerPillButton}"
+                                                                            Visibility="Collapsed" Padding="9,2.5" FontSize="11"
+                                                                            Margin="6,0,0,0" VerticalAlignment="Center"
+                                                                            Click="BtnExtLoopbackGlassTrigger_Click"
+                                                                            ToolTip="打开/收起外部软件内录设置卡片">
+                                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                                            <TextBlock x:Name="TxtExtLoopbackGlassSummary" Text="选软件"
+                                                                                       MaxWidth="128" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                                                            <Path Data="M 0.5,1.2 L 3.5,4.2 L 6.5,1.2"
+                                                                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                                  StrokeThickness="1.35" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                                  Width="7" Height="5" Stretch="Uniform" Margin="5,0,0,0" VerticalAlignment="Center"/>
+                                                                        </StackPanel>
+                                                                    </Button>
+                                                                </Grid>
+                                                                <Border x:Name="ExternalLoopbackInlineHost">
+                                                                    <StackPanel x:Name="PanelExternalLoopback" Visibility="Collapsed" Margin="0,7,0,0">
+                                                                        <Border x:Name="ExternalLoopbackSegTrackBorder" Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="7" Padding="2" Margin="0,0,0,6">
+                                                                            <UniformGrid Columns="3">
+                                                                                <RadioButton x:Name="RbSrcInclude" GroupName="SrcMode" Content="指定软件" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
+                                                                                <RadioButton x:Name="RbSrcExclude" GroupName="SrcMode" Content="全系统(排除)" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
+                                                                                <RadioButton x:Name="RbSrcDevice" GroupName="SrcMode" Content="整个设备" Style="{StaticResource SegmentRadio}" Checked="SourceMode_Checked"/>
+                                                                            </UniformGrid>
+                                                                        </Border>
+                                                                        <Grid>
+                                                                            <Grid.ColumnDefinitions>
+                                                                                <ColumnDefinition Width="*"/>
+                                                                                <ColumnDefinition Width="Auto"/>
+                                                                            </Grid.ColumnDefinitions>
+                                                                            <ComboBox x:Name="CmbProcessSource" DropDownOpened="CmbProcessSource_DropDownOpened" SelectionChanged="MusicTarget_Changed">
+                                                                                <ComboBox.ItemTemplate>
+                                                                                    <DataTemplate>
+                                                                                        <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
+                                                                                    </DataTemplate>
+                                                                                </ComboBox.ItemTemplate>
+                                                                            </ComboBox>
+                                                                            <ComboBox x:Name="CmbLoopbackDevice" Visibility="Collapsed" SelectionChanged="MusicTarget_Changed">
+                                                                                <ComboBox.ItemTemplate>
+                                                                                    <DataTemplate>
+                                                                                        <TextBlock Text="{Binding DisplayText}" TextTrimming="CharacterEllipsis"/>
+                                                                                    </DataTemplate>
+                                                                                </ComboBox.ItemTemplate>
+                                                                            </ComboBox>
+                                                                            <Button x:Name="BtnRefreshProcs" Grid.Column="1" Content="刷新" Style="{StaticResource TactileGrayButton}"
+                                                                                    Height="31" Margin="6,0,0,0" Click="BtnRefreshProcs_Click"/>
+                                                                        </Grid>
+                                                                        <CheckBox x:Name="ChkSyncExternalVol" Content="本地监听同步控制该软件音量（关闭/退出自动恢复原音量）"
+                                                                                  Style="{StaticResource ToggleSwitch}" Margin="0,6,0,0"
+                                                                                  Checked="SyncExternalVol_Changed" Unchecked="SyncExternalVol_Changed"
+                                                                                  ToolTip="开启后，拖动「本地监听」滑块可直接控制网易云/QQ音乐等在你耳机里的音量（调到0%即耳机静音），而观众端仍保持「音乐输出」设定的完整音量"/>
+                                                                    </StackPanel>
+                                                                </Border>
                                                             </StackPanel>
                                                         </Border>
                                                     </StackPanel>
@@ -1679,6 +1704,40 @@
                                FontSize="11" Foreground="#475569" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </Grid>
             </Border>
+
+            <!-- Solid Dark OLED Popover for External Loopback (matches top clock & signal flow) -->
+            <Grid x:Name="ExtLoopbackGlassOverlay" Grid.Row="1" Margin="16,11,16,11" Panel.ZIndex="85" Visibility="Collapsed">
+                <Border Background="Transparent" Margin="-16,-11,-16,-11" MouseLeftButtonDown="ExtLoopbackGlassBackdrop_MouseDown"/>
+                <Grid x:Name="ExtLoopbackGlassCard" HorizontalAlignment="Left" VerticalAlignment="Top" Width="564"
+                      SizeChanged="ExtLoopbackGlassCard_SizeChanged">
+                    <!-- Deep elevated sibling shadow (keeps underlying light mixer 100% sharp) -->
+                    <Border Background="#2A020617" CornerRadius="12" IsHitTestVisible="False">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="26" ShadowDepth="8" Direction="270" Color="#020617" Opacity="0.42" RenderingBias="Performance"/>
+                        </Border.Effect>
+                    </Border>
+                    <!-- Solid Dark OLED Card -->
+                    <Border Background="#1E293B" BorderBrush="#3B82F6" BorderThickness="1.5" CornerRadius="12" Padding="0">
+                        <StackPanel>
+                            <Border Background="#0F172A" BorderBrush="#334155" BorderThickness="0,0,0,1"
+                                    CornerRadius="10.5,10.5,0,0" Padding="13,8,12,8">
+                                <Grid>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border Width="7" Height="7" CornerRadius="3.5" Background="#38BDF8" Margin="0,0,7,0" VerticalAlignment="Center"/>
+                                        <TextBlock Text="外部软件内录设置" FontSize="12.5" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button Content="收起" Style="{StaticResource DarkOledButton}" HorizontalAlignment="Right"
+                                            VerticalAlignment="Center" Padding="10,2.5" FontSize="10.5"
+                                            Click="BtnCloseExtLoopbackGlass_Click" ToolTip="收起设置卡片（外部内录保持开启）"/>
+                                </Grid>
+                            </Border>
+                            <Border Padding="13,10,13,11">
+                                <Border x:Name="ExtLoopbackGlassContentHost"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Grid>
 
             <!-- Floating Toast Overlay (Sibling Shadow -> Sharp Text) -->
             <Grid x:Name="ToastOverlayWrap" Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="99" IsHitTestVisible="False"

@@ -778,6 +778,21 @@ namespace LiveDeck
         private bool _pendingViewportSnapAfterSizeMove;
         private int _lastLampStateKey = -1;
         private bool _isAudioRoutingInline;
+        private bool _isExtLoopbackGlassMode;
+        private bool? _extLoopbackPanelIsDark;
+        private static readonly System.Windows.Media.Effects.BlurEffect LeftMixerBackdropBlur = CreateLeftMixerBackdropBlur();
+
+        private static System.Windows.Media.Effects.BlurEffect CreateLeftMixerBackdropBlur()
+        {
+            var blur = new System.Windows.Media.Effects.BlurEffect
+            {
+                Radius = 4.5,
+                KernelType = System.Windows.Media.Effects.KernelType.Gaussian,
+                RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
+            };
+            blur.Freeze();
+            return blur;
+        }
 
         [StructLayout(LayoutKind.Sequential)]
         private struct WIN32_POINT { public int x; public int y; }
@@ -1156,6 +1171,7 @@ namespace LiveDeck
             _meterTimer.Start();
 
             _isInitializing = false;
+            SyncExternalLoopbackHostMode(autoOpenGlass: false);
             RebuildSfxBar();
 
             bool hasVirtualCable = _renderDevices.Any(d => d.IsVirtualCable);
@@ -1337,43 +1353,271 @@ namespace LiveDeck
         private void UpdateAudioRoutingDockMode(double logicalH)
         {
             if (InlineAudioRoutingHost == null || PopupAudioRoutingBodyHost == null || PanelAudioRoutingBody == null) return;
-            bool extOpen = ChkExternalLoopback != null && ChkExternalLoopback.IsChecked == true;
-            double enterH = extOpen ? 1130.0 : 1025.0;
-            double exitH = extOpen ? 1105.0 : 1000.0;
-            bool wantInline = _isAudioRoutingInline ? (logicalH >= exitH) : (logicalH >= enterH);
-            if (wantInline == _isAudioRoutingInline) return;
+            // Audio Routing stays inline whenever logicalH >= 1025 (with 25px hysteresis); NEVER collapse when toggling external loopback!
+            bool wantInline = _isAudioRoutingInline ? (logicalH >= 1000.0) : (logicalH >= 1025.0);
+            bool dockChanged = (wantInline != _isAudioRoutingInline);
 
-            _isAudioRoutingInline = wantInline;
-            if (wantInline)
+            if (dockChanged)
             {
-                if (PopupAudioRouting != null && PopupAudioRouting.IsOpen)
-                    PopupAudioRouting.IsOpen = false;
-                PopupAudioRoutingBodyHost.Child = null;
-                InlineAudioRoutingHost.Child = PanelAudioRoutingBody;
-                if (AudioRoutingPopupTitleRow != null) AudioRoutingPopupTitleRow.Visibility = Visibility.Collapsed;
-                InlineAudioRoutingHost.Visibility = Visibility.Visible;
-                if (BtnToggleAudioRouting != null)
+                _isAudioRoutingInline = wantInline;
+                if (wantInline)
                 {
-                    BtnToggleAudioRouting.Visibility = Visibility.Collapsed;
-                    BtnToggleAudioRouting.IsChecked = false;
-                    BtnToggleAudioRouting.IsHitTestVisible = true;
+                    if (PopupAudioRouting != null && PopupAudioRouting.IsOpen)
+                        PopupAudioRouting.IsOpen = false;
+                    PopupAudioRoutingBodyHost.Child = null;
+                    InlineAudioRoutingHost.Child = PanelAudioRoutingBody;
+                    if (AudioRoutingPopupTitleRow != null) AudioRoutingPopupTitleRow.Visibility = Visibility.Collapsed;
+                    InlineAudioRoutingHost.Visibility = Visibility.Visible;
+                    if (BtnToggleAudioRouting != null)
+                    {
+                        BtnToggleAudioRouting.Visibility = Visibility.Collapsed;
+                        BtnToggleAudioRouting.IsChecked = false;
+                        BtnToggleAudioRouting.IsHitTestVisible = true;
+                    }
+                    if (InlineRoutingHeader != null) InlineRoutingHeader.Visibility = Visibility.Visible;
                 }
-                if (InlineRoutingHeader != null) InlineRoutingHeader.Visibility = Visibility.Visible;
+                else
+                {
+                    CloseExtLoopbackGlassOverlay();
+                    InlineAudioRoutingHost.Child = null;
+                    InlineAudioRoutingHost.Visibility = Visibility.Collapsed;
+                    PopupAudioRoutingBodyHost.Child = PanelAudioRoutingBody;
+                    if (AudioRoutingPopupTitleRow != null) AudioRoutingPopupTitleRow.Visibility = Visibility.Visible;
+                    if (InlineRoutingHeader != null) InlineRoutingHeader.Visibility = Visibility.Collapsed;
+                    if (BtnToggleAudioRouting != null)
+                    {
+                        BtnToggleAudioRouting.Visibility = Visibility.Visible;
+                        BtnToggleAudioRouting.IsChecked = false;
+                        BtnToggleAudioRouting.IsHitTestVisible = true;
+                    }
+                }
+            }
+
+            // In tall inline mode, use frosted-glass popover for external loopback until height >= 1130px (with 25px hysteresis)
+            bool wantGlassMode = false;
+            if (_isAudioRoutingInline)
+            {
+                bool wantFullInline = _isExtLoopbackGlassMode ? (logicalH >= 1130.0) : (logicalH >= 1105.0);
+                wantGlassMode = !wantFullInline;
+            }
+            bool glassModeChanged = (wantGlassMode != _isExtLoopbackGlassMode);
+            _isExtLoopbackGlassMode = wantGlassMode;
+
+            if (dockChanged || glassModeChanged)
+            {
+                SyncExternalLoopbackHostMode(autoOpenGlass: false);
+            }
+            else if (ExtLoopbackGlassOverlay != null && ExtLoopbackGlassOverlay.Visibility == Visibility.Visible)
+            {
+                PositionExtLoopbackGlassCard();
+            }
+        }
+
+        private void UpdateExternalLoopbackSummaryText()
+        {
+            if (TxtExtLoopbackGlassSummary == null) return;
+            var mode = GetSelectedSourceMode();
+            string label = "选择软件";
+            if (mode == MusicSourceMode.DeviceLoopback)
+            {
+                var dev = CmbLoopbackDevice != null ? (CmbLoopbackDevice.SelectedItem as DeviceItem) : null;
+                label = (dev != null && !string.IsNullOrWhiteSpace(dev.Name)) ? ("设备：" + dev.Name) : "整个设备";
             }
             else
             {
-                InlineAudioRoutingHost.Child = null;
-                InlineAudioRoutingHost.Visibility = Visibility.Collapsed;
-                PopupAudioRoutingBodyHost.Child = PanelAudioRoutingBody;
-                if (AudioRoutingPopupTitleRow != null) AudioRoutingPopupTitleRow.Visibility = Visibility.Visible;
-                if (InlineRoutingHeader != null) InlineRoutingHeader.Visibility = Visibility.Collapsed;
-                if (BtnToggleAudioRouting != null)
+                var proc = CmbProcessSource != null ? (CmbProcessSource.SelectedItem as ProcessItem) : null;
+                if (proc != null && !string.IsNullOrWhiteSpace(proc.DisplayText))
                 {
-                    BtnToggleAudioRouting.Visibility = Visibility.Visible;
-                    BtnToggleAudioRouting.IsChecked = false;
-                    BtnToggleAudioRouting.IsHitTestVisible = true;
+                    label = (mode == MusicSourceMode.ProcessExclude ? "排除：" : string.Empty) + proc.DisplayText;
                 }
             }
+            TxtExtLoopbackGlassSummary.Text = label;
+        }
+
+        private void ApplyExternalLoopbackPanelTheme(bool isDarkOled)
+        {
+            if (_extLoopbackPanelIsDark == isDarkOled) return;
+            _extLoopbackPanelIsDark = isDarkOled;
+
+            if (isDarkOled)
+            {
+                if (ExternalLoopbackSegTrackBorder != null)
+                {
+                    ExternalLoopbackSegTrackBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x17, 0x2A));
+                    ExternalLoopbackSegTrackBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x33, 0x41, 0x55));
+                }
+                var segStyle = TryFindResource("DarkOledSegmentRadio") as Style;
+                if (segStyle != null)
+                {
+                    if (RbSrcInclude != null) RbSrcInclude.Style = segStyle;
+                    if (RbSrcExclude != null) RbSrcExclude.Style = segStyle;
+                    if (RbSrcDevice != null) RbSrcDevice.Style = segStyle;
+                }
+                var cmbStyle = TryFindResource("DarkOledComboBox") as Style;
+                if (cmbStyle != null)
+                {
+                    if (CmbProcessSource != null) CmbProcessSource.Style = cmbStyle;
+                    if (CmbLoopbackDevice != null) CmbLoopbackDevice.Style = cmbStyle;
+                }
+                var btnStyle = TryFindResource("DarkOledButton") as Style;
+                if (btnStyle != null && BtnRefreshProcs != null) BtnRefreshProcs.Style = btnStyle;
+                var chkStyle = TryFindResource("DarkOledToggleSwitch") as Style;
+                if (chkStyle != null && ChkSyncExternalVol != null) ChkSyncExternalVol.Style = chkStyle;
+            }
+            else
+            {
+                if (ExternalLoopbackSegTrackBorder != null)
+                {
+                    ExternalLoopbackSegTrackBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE2, 0xE8, 0xF0));
+                    ExternalLoopbackSegTrackBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xCB, 0xD5, 0xE1));
+                }
+                var segStyle = TryFindResource("SegmentRadio") as Style;
+                if (segStyle != null)
+                {
+                    if (RbSrcInclude != null) RbSrcInclude.Style = segStyle;
+                    if (RbSrcExclude != null) RbSrcExclude.Style = segStyle;
+                    if (RbSrcDevice != null) RbSrcDevice.Style = segStyle;
+                }
+                if (CmbProcessSource != null) CmbProcessSource.ClearValue(FrameworkElement.StyleProperty);
+                if (CmbLoopbackDevice != null) CmbLoopbackDevice.ClearValue(FrameworkElement.StyleProperty);
+                var btnStyle = TryFindResource("TactileGrayButton") as Style;
+                if (btnStyle != null && BtnRefreshProcs != null) BtnRefreshProcs.Style = btnStyle;
+                var chkStyle = TryFindResource("ToggleSwitch") as Style;
+                if (chkStyle != null && ChkSyncExternalVol != null) ChkSyncExternalVol.Style = chkStyle;
+            }
+        }
+
+        private void SyncExternalLoopbackHostMode(bool autoOpenGlass)
+        {
+            if (PanelExternalLoopback == null || ExternalLoopbackInlineHost == null || ExtLoopbackGlassContentHost == null) return;
+            bool extOn = ChkExternalLoopback != null && ChkExternalLoopback.IsChecked == true;
+            UpdateExternalLoopbackSummaryText();
+
+            if (_isAudioRoutingInline && _isExtLoopbackGlassMode)
+            {
+                ApplyExternalLoopbackPanelTheme(true);
+                if (BtnExtLoopbackGlassTrigger != null)
+                    BtnExtLoopbackGlassTrigger.Visibility = extOn ? Visibility.Visible : Visibility.Collapsed;
+
+                if (!ReferenceEquals(ExtLoopbackGlassContentHost.Child, PanelExternalLoopback))
+                {
+                    ExternalLoopbackInlineHost.Child = null;
+                    PanelExternalLoopback.Margin = new Thickness(0, 2, 0, 0);
+                    ExtLoopbackGlassContentHost.Child = PanelExternalLoopback;
+                }
+                PanelExternalLoopback.Visibility = Visibility.Visible;
+
+                if (extOn && autoOpenGlass)
+                {
+                    OpenExtLoopbackGlassOverlay();
+                }
+                else if (!extOn)
+                {
+                    CloseExtLoopbackGlassOverlay();
+                }
+            }
+            else
+            {
+                ApplyExternalLoopbackPanelTheme(false);
+                CloseExtLoopbackGlassOverlay();
+                if (BtnExtLoopbackGlassTrigger != null)
+                    BtnExtLoopbackGlassTrigger.Visibility = Visibility.Collapsed;
+
+                if (!ReferenceEquals(ExternalLoopbackInlineHost.Child, PanelExternalLoopback))
+                {
+                    ExtLoopbackGlassContentHost.Child = null;
+                    PanelExternalLoopback.Margin = new Thickness(0, 7, 0, 0);
+                    ExternalLoopbackInlineHost.Child = PanelExternalLoopback;
+                }
+                PanelExternalLoopback.Visibility = extOn ? Visibility.Visible : Visibility.Collapsed;
+            }
+        }
+
+        private void OpenExtLoopbackGlassOverlay()
+        {
+            if (ExtLoopbackGlassOverlay == null || ExtLoopbackGlassCard == null) return;
+            if (PlayQueuePopup != null && PlayQueuePopup.IsOpen) PlayQueuePopup.IsOpen = false;
+            if (PopupPlayHistory != null && PopupPlayHistory.IsOpen) PopupPlayHistory.IsOpen = false;
+            if (PanelExternalLoopback != null) PanelExternalLoopback.Visibility = Visibility.Visible;
+            if (LeftMixerCard != null && !ReferenceEquals(LeftMixerCard.Effect, LeftMixerBackdropBlur))
+                LeftMixerCard.Effect = LeftMixerBackdropBlur;
+            ExtLoopbackGlassOverlay.Visibility = Visibility.Visible;
+            PositionExtLoopbackGlassCard();
+            Dispatcher.BeginInvoke(new Action(PositionExtLoopbackGlassCard), DispatcherPriority.Loaded);
+        }
+
+        private void CloseExtLoopbackGlassOverlay()
+        {
+            if (LeftMixerCard != null && LeftMixerCard.Effect != null)
+                LeftMixerCard.Effect = null;
+            if (ExtLoopbackGlassOverlay != null && ExtLoopbackGlassOverlay.Visibility != Visibility.Collapsed)
+            {
+                ExtLoopbackGlassOverlay.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        private void PositionExtLoopbackGlassCard()
+        {
+            if (ExtLoopbackGlassOverlay == null || ExtLoopbackGlassOverlay.Visibility != Visibility.Visible) return;
+            if (ExtLoopbackGlassCard == null || MainBodyGrid == null || ExternalLoopbackHeaderRow == null) return;
+            if (MainBodyGrid.ActualWidth < 100 || MainBodyGrid.ActualHeight < 100) return;
+
+            double leftColW = (ColLeftMixer != null && ColLeftMixer.ActualWidth > 100) ? ColLeftMixer.ActualWidth : 612.0;
+            double cardW = Math.Max(420.0, Math.Min(leftColW - 28.0, 564.0));
+            ExtLoopbackGlassCard.Width = cardW;
+
+            System.Windows.Point anchor;
+            try
+            {
+                anchor = ExternalLoopbackHeaderRow.TranslatePoint(
+                    new System.Windows.Point(0, ExternalLoopbackHeaderRow.ActualHeight), MainBodyGrid);
+            }
+            catch
+            {
+                return;
+            }
+
+            double cardH = ExtLoopbackGlassCard.ActualHeight;
+            if (cardH < 40.0)
+            {
+                ExtLoopbackGlassCard.Measure(new System.Windows.Size(cardW, 500.0));
+                cardH = ExtLoopbackGlassCard.DesiredSize.Height;
+            }
+            if (cardH < 40.0) cardH = 148.0;
+
+            double left = Math.Max(14.0, Math.Min(MainBodyGrid.ActualWidth - cardW - 14.0, anchor.X - 6.0));
+            double top = Math.Max(8.0, anchor.Y + 8.0);
+            if (top + cardH > MainBodyGrid.ActualHeight - 8.0)
+            {
+                top = Math.Max(8.0, MainBodyGrid.ActualHeight - cardH - 8.0);
+            }
+
+            ExtLoopbackGlassCard.Margin = new Thickness(left, top, 0, 0);
+        }
+
+        private void ExtLoopbackGlassCard_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            PositionExtLoopbackGlassCard();
+        }
+
+        private void ExtLoopbackGlassBackdrop_MouseDown(object sender, MouseButtonEventArgs e)
+        {
+            e.Handled = true;
+            CloseExtLoopbackGlassOverlay();
+        }
+
+        private void BtnExtLoopbackGlassTrigger_Click(object sender, RoutedEventArgs e)
+        {
+            if (ExtLoopbackGlassOverlay == null) return;
+            if (ExtLoopbackGlassOverlay.Visibility == Visibility.Visible)
+                CloseExtLoopbackGlassOverlay();
+            else
+                OpenExtLoopbackGlassOverlay();
+        }
+
+        private void BtnCloseExtLoopbackGlass_Click(object sender, RoutedEventArgs e)
+        {
+            CloseExtLoopbackGlassOverlay();
         }
 
         private void BtnClose_Click(object sender, RoutedEventArgs e)
@@ -1441,6 +1685,7 @@ namespace LiveDeck
                 PopupPlayHistory.IsOpen = false;
             if (PlayQueuePopup != null && PlayQueuePopup.IsOpen)
                 PlayQueuePopup.IsOpen = false;
+            CloseExtLoopbackGlassOverlay();
             ReleaseCoughMute(false);
         }
 
@@ -2230,6 +2475,12 @@ namespace LiveDeck
                 if (_isQueueDragging)
                 {
                     FinishQueueDrag(commit: false);
+                    e.Handled = true;
+                    return;
+                }
+                if (ExtLoopbackGlassOverlay != null && ExtLoopbackGlassOverlay.Visibility == Visibility.Visible)
+                {
+                    CloseExtLoopbackGlassOverlay();
                     e.Handled = true;
                     return;
                 }
@@ -6908,6 +7159,7 @@ namespace LiveDeck
                        ?? _processes.FirstOrDefault();
             CmbProcessSource.SelectedItem = pick;
             _isInitializing = prev;
+            UpdateExternalLoopbackSummaryText();
 
             if (_isRunning && ChkExternalLoopback.IsChecked == true)
             {
@@ -10341,8 +10593,7 @@ namespace LiveDeck
         {
             if (_isInitializing) return;
             bool enabled = ChkExternalLoopback.IsChecked == true;
-            PanelExternalLoopback.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
-            UpdateResponsiveScaleAndLayout();
+            SyncExternalLoopbackHostMode(autoOpenGlass: enabled);
             HotSwapMusicSourceIfRunning();
             SyncExternalAppVolumeToMonitor();
             UpdateSignalFlowDisplay();
@@ -10367,6 +10618,7 @@ namespace LiveDeck
             BtnRefreshProcs.Visibility = useDev ? Visibility.Collapsed : Visibility.Visible;
             CmbLoopbackDevice.Visibility = useDev ? Visibility.Visible : Visibility.Collapsed;
             ChkSyncExternalVol.Visibility = (RbSrcInclude.IsChecked == true) ? Visibility.Visible : Visibility.Collapsed;
+            UpdateExternalLoopbackSummaryText();
             HotSwapMusicSourceIfRunning();
             SyncExternalAppVolumeToMonitor();
             SaveSettings();
@@ -10375,6 +10627,7 @@ namespace LiveDeck
         private void MusicTarget_Changed(object sender, SelectionChangedEventArgs e)
         {
             if (_isInitializing) return;
+            UpdateExternalLoopbackSummaryText();
             HotSwapMusicSourceIfRunning();
             UpdateSignalFlowDisplay();
             SaveSettings();

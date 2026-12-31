@@ -1,6 +1,6 @@
 # LiveDeck · 主播快捷调音台
 
-[![Release](https://img.shields.io/badge/release-v4.2.0-16a34a?style=flat-square)](https://github.com/hhht110/LiveDeck/releases/tag/v4.2.0)
+[![Release](https://img.shields.io/badge/release-v4.3.0-16a34a?style=flat-square)](https://github.com/hhht110/LiveDeck/releases/tag/v4.3.0)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0284c7?style=flat-square)](#运行环境与依赖说明)
 [![License](https://img.shields.io/badge/license-MIT-475569?style=flat-square)](LICENSE)
 

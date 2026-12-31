@@ -619,6 +619,348 @@
             </Setter>
         </Style>
 
+        <!-- Dark OLED Trigger Pill Button (for light routing row) -->
+        <Style x:Key="DarkOledTriggerPillButton" TargetType="Button">
+            <Setter Property="Background">
+                <Setter.Value>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#273549" Offset="0"/>
+                        <GradientStop Color="#1E293B" Offset="1"/>
+                    </LinearGradientBrush>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Foreground" Value="#F8FAFC"/>
+            <Setter Property="BorderBrush" Value="#3B82F6"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="9,2.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="RenderOptions.ClearTypeHint" Value="Enabled"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="shadowHost" Background="#28020617" CornerRadius="7.5" Margin="0.5,1.5,0.5,-1"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
+                            <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="7"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="6"
+                                        Margin="1,1,1,1.8">
+                                    <Grid>
+                                        <Border Height="1" Margin="4,0.5,4,0" VerticalAlignment="Top" Background="#26FFFFFF" CornerRadius="0.5" IsHitTestVisible="False"/>
+                                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          UseLayoutRounding="True" SnapsToDevicePixels="True"/>
+                                    </Grid>
+                                </Border>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="skirt" Property="Background" Value="#60A5FA"/>
+                                <Setter TargetName="face" Property="Background" Value="#2B3D56"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="skirt" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <TranslateTransform Y="1"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="shadowHost" Property="Opacity" Value="0"/>
+                                <Setter TargetName="face" Property="Margin" Value="1"/>
+                                <Setter TargetName="face" Property="Background" Value="#162032"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="skirt" Property="Opacity" Value="0.45"/>
+                                <Setter TargetName="shadowHost" Property="Opacity" Value="0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark OLED Hardware Button (header close & refresh inside dark card) -->
+        <Style x:Key="DarkOledButton" TargetType="Button">
+            <Setter Property="Background" Value="#273449"/>
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="RenderOptions.ClearTypeHint" Value="Enabled"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="shadowHost" Background="#28020617" CornerRadius="7.5" Margin="0.5,1.5,0.5,-1"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
+                            <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="7"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="6"
+                                        Margin="1,1,1,1.8">
+                                    <Grid>
+                                        <Border Height="1" Margin="4,0.5,4,0" VerticalAlignment="Top" Background="#1EFFFFFF" CornerRadius="0.5" IsHitTestVisible="False"/>
+                                        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                          UseLayoutRounding="True" SnapsToDevicePixels="True"/>
+                                    </Grid>
+                                </Border>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="skirt" Property="Background" Value="#64748B"/>
+                                <Setter TargetName="face" Property="Background" Value="#334155"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="skirt" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <TranslateTransform Y="1"/>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="shadowHost" Property="Opacity" Value="0"/>
+                                <Setter TargetName="face" Property="Margin" Value="1"/>
+                                <Setter TargetName="face" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="skirt" Property="Opacity" Value="0.45"/>
+                                <Setter TargetName="shadowHost" Property="Opacity" Value="0"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark OLED Segment RadioButton -->
+        <Style x:Key="DarkOledSegmentRadio" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="RenderOptions.ClearTypeHint" Value="Enabled"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Grid>
+                            <Border x:Name="glowHost" Background="#2C16A34A" CornerRadius="6.5" Margin="-1.2" Opacity="0"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
+                            <Border x:Name="skirt" Background="Transparent" CornerRadius="6"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="5"
+                                        Margin="0" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      UseLayoutRounding="True" SnapsToDevicePixels="True"/>
+                                </Border>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter TargetName="face" Property="Background" Value="#1E293B"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Visible"/>
+                                <Setter TargetName="glowHost" Property="Opacity" Value="0.36"/>
+                                <Setter TargetName="skirt" Property="Background" Value="#115230"/>
+                                <Setter TargetName="face" Property="Background" Value="{StaticResource ModeKeyActiveJadeBg}"/>
+                                <Setter TargetName="face" Property="Margin" Value="1,1,1,1.5"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter Property="FontWeight" Value="Bold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark OLED ComboBoxItem -->
+        <Style x:Key="DarkOledComboBoxItem" TargetType="ComboBoxItem">
+            <Setter Property="Foreground" Value="#E2E8F0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBoxItem">
+                        <Border x:Name="bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="5" Margin="2,1">
+                            <ContentPresenter/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#1E293B"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#14532D"/>
+                                <Setter Property="Foreground" Value="#DCFCE7"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark OLED ComboBox -->
+        <Style x:Key="DarkOledComboBox" TargetType="ComboBox">
+            <Setter Property="Foreground" Value="#F1F5F9"/>
+            <Setter Property="Background" Value="#0F172A"/>
+            <Setter Property="BorderBrush" Value="#475569"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Height" Value="31"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="RenderOptions.ClearTypeHint" Value="Enabled"/>
+            <Setter Property="ItemContainerStyle" Value="{StaticResource DarkOledComboBoxItem}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <ToggleButton x:Name="ToggleButton" Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="bd" Background="#0F172A" BorderBrush="#475569"
+                                                BorderThickness="1" CornerRadius="7">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition/>
+                                                    <ColumnDefinition Width="26"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Path Grid.Column="1" Data="M0,0 L4,4 L8,0" Stroke="#94A3B8"
+                                                      StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                            </Grid>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="bd" Property="BorderBrush" Value="#60A5FA"/>
+                                                <Setter TargetName="bd" Property="Background" Value="#131F33"/>
+                                            </Trigger>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="bd" Property="BorderBrush" Value="#3B82F6"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="ContentSite" IsHitTestVisible="False"
+                                              Content="{TemplateBinding SelectionBoxItem}"
+                                              ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              TextElement.Foreground="#F1F5F9"
+                                              Margin="10,0,26,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                            <Popup x:Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
+                                   AllowsTransparency="True" Focusable="False" PopupAnimation="Fade">
+                                <Grid MinWidth="{TemplateBinding ActualWidth}" MaxHeight="280">
+                                    <Border Background="#0F172A" BorderBrush="#3B82F6" BorderThickness="1"
+                                            CornerRadius="8" Margin="0,4,0,0" Padding="3">
+                                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                            <ItemsPresenter/>
+                                        </ScrollViewer>
+                                    </Border>
+                                </Grid>
+                            </Popup>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark OLED ToggleSwitch -->
+        <Style x:Key="DarkOledToggleSwitch" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="FontFamily" Value="Microsoft YaHei UI, Segoe UI"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="RenderOptions.ClearTypeHint" Value="Enabled"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Grid Width="38" Height="20" Margin="0,0,7,0" VerticalAlignment="Center"
+                                  UseLayoutRounding="False" SnapsToDevicePixels="False">
+                                <Border x:Name="trackOuter" Width="38" Height="20" CornerRadius="10"
+                                        Background="#475569" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <Border x:Name="trackInner" Margin="1" CornerRadius="9">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#273449" Offset="0.0"/>
+                                                <GradientStop Color="#334155" Offset="1.0"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <Border x:Name="trackSheen" Height="1" Margin="7,1,7,0" VerticalAlignment="Top"
+                                                Background="#22FFFFFF" CornerRadius="0.5" IsHitTestVisible="False"/>
+                                    </Border>
+                                </Border>
+                                <Border x:Name="pip" Width="4.5" Height="4.5" CornerRadius="2.25" Background="#64748B"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,7.5,0"
+                                        IsHitTestVisible="False"/>
+                                <Grid x:Name="knob" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0">
+                                    <Border Width="14" Height="14" CornerRadius="7" Background="#48020617" Margin="0,1.2,0,-0.8" IsHitTestVisible="False"/>
+                                    <Border Width="14" Height="14" CornerRadius="7">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#FFFFFF" Offset="0.0"/>
+                                                <GradientStop Color="#E8EEF5" Offset="1.0"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <Border Width="6" Height="6" CornerRadius="3" BorderBrush="#CBD5E1" BorderThickness="1"
+                                            Background="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                            IsHitTestVisible="False"/>
+                                </Grid>
+                            </Grid>
+                            <ContentPresenter VerticalAlignment="Center" UseLayoutRounding="True" SnapsToDevicePixels="True"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="trackOuter" Property="Background" Value="#15803D"/>
+                                <Setter TargetName="trackInner" Property="Background">
+                                    <Setter.Value>
+                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                            <GradientStop Color="#16A34A" Offset="0.0"/>
+                                            <GradientStop Color="#22C55E" Offset="1.0"/>
+                                        </LinearGradientBrush>
+                                    </Setter.Value>
+                                </Setter>
+                                <Setter TargetName="trackSheen" Property="Background" Value="#48FFFFFF"/>
+                                <Setter TargetName="pip" Property="HorizontalAlignment" Value="Left"/>
+                                <Setter TargetName="pip" Property="Margin" Value="7.5,0,0,0"/>
+                                <Setter TargetName="pip" Property="Background" Value="#DCFCE7"/>
+                                <Setter TargetName="knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="knob" Property="Margin" Value="0,0,3,0"/>
+                                <Setter Property="Foreground" Value="#F1F5F9"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Minimal 6px Modern ScrollBar (Removes legacy Win95 wide gray bar & arrows) -->
         <Style x:Key="SlimScrollBarThumb" TargetType="Thumb">
             <Setter Property="OverridesDefaultStyle" Value="True"/>
