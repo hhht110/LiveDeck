@@ -33,6 +33,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <cstdio>
+#include <cwchar>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -2020,6 +2021,17 @@ private:
                     ComPtr<IMFSample> sample;
                     hr = reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0, &streamIdx, &flags, &ts, &sample);
                     if (FAILED(hr) || (flags & MF_SOURCE_READERF_ENDOFSTREAM)) break;
+                    if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+                        ComPtr<IMFMediaType> newActual;
+                        if (SUCCEEDED(reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), &newActual)) && newActual) {
+                            uint32_t nr = srcRate, nc = srcCh;
+                            newActual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &nr);
+                            newActual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &nc);
+                            if (nr >= 8000 && nr <= 192000) srcRate = nr;
+                            if (nc > 0) srcCh = nc;
+                            maxSrcFrames = static_cast<size_t>(srcRate) * maxSeconds;
+                        }
+                    }
                     if (!sample) continue;
                     ComPtr<IMFMediaBuffer> buf;
                     if (FAILED(sample->ConvertToContiguousBuffer(&buf)) || !buf) continue;
@@ -2133,13 +2145,22 @@ public:
         return supported ? 1 : 0;
     }
 
+    static inline float ClampFinite(float v, float lo, float hi, float fallback) {
+        return std::isfinite(v) ? std::max(lo, std::min(hi, v)) : fallback;
+    }
+
+    static std::wstring BoundedWide(const wchar_t* s, size_t maxChars) {
+        if (!s || maxChars == 0) return std::wstring();
+        return std::wstring(s, wcsnlen(s, maxChars));
+    }
+
     void SetMixParams(int mixMode, float micGain, float musicGain, int duckingEnabled, float duckingAmount, float duckingThreshold) {
         mixMode_.store(std::max(0, std::min(2, mixMode)));
-        micGain_.store(std::max(0.0f, std::min(2.5f, micGain)));
-        musicGain_.store(std::max(0.0f, std::min(5.0f, musicGain)));
+        micGain_.store(ClampFinite(micGain, 0.0f, 2.5f, 1.0f));
+        musicGain_.store(ClampFinite(musicGain, 0.0f, 5.0f, 1.0f));
         duckingEnabled_.store(duckingEnabled != 0);
-        duckingAmount_.store(std::max(0.0f, std::min(1.0f, duckingAmount)));
-        duckingThreshold_.store(std::max(0.002f, std::min(0.5f, duckingThreshold)));
+        duckingAmount_.store(ClampFinite(duckingAmount, 0.0f, 1.0f, 0.55f));
+        duckingThreshold_.store(ClampFinite(duckingThreshold, 0.002f, 0.5f, 0.025f));
     }
 
     void SetDuckingTiming(int holdMs, int releaseMs) {
@@ -2172,18 +2193,18 @@ public:
     void SetEqParams(int enabled, const float* bandGainsDb20, float preampDb, float stereoWidth) {
         if (bandGainsDb20) {
             for (int i = 0; i < kEqBandCount; ++i) {
-                eqBandsDb_[i].store(std::max(-24.0f, std::min(24.0f, bandGainsDb20[i])));
+                eqBandsDb_[i].store(ClampFinite(bandGainsDb20[i], -24.0f, 24.0f, 0.0f));
             }
         }
-        eqPreampDb_.store(std::max(-24.0f, std::min(24.0f, preampDb)));
-        eqStereoWidth_.store(std::max(0.0f, std::min(2.0f, stereoWidth)));
+        eqPreampDb_.store(ClampFinite(preampDb, -24.0f, 24.0f, -2.0f));
+        eqStereoWidth_.store(ClampFinite(stereoWidth, 0.0f, 2.0f, 1.0f));
         eqEnabled_.store(enabled != 0);
         eqVersion_.fetch_add(1);
     }
 
     void SetMicFx(int preset, float intensity) {
         micFxPreset_.store(std::max(0, std::min(5, preset)));
-        micFxIntensity_.store(std::max(0.0f, std::min(1.0f, intensity)));
+        micFxIntensity_.store(ClampFinite(intensity, 0.0f, 1.0f, 0.55f));
     }
 
     void SetMicMute(int muted) {
@@ -2208,7 +2229,7 @@ public:
     }
 
     void SetMonitorParams(float monitorGain, int monitorMicEnabled) {
-        monitorGain_.store(std::max(0.0f, std::min(1.5f, monitorGain)));
+        monitorGain_.store(ClampFinite(monitorGain, 0.0f, 1.5f, 0.8f));
         bool enableMicMon = (monitorMicEnabled != 0);
         bool prev = monitorMicEnabled_.exchange(enableMicMon);
         if (!enableMicMon && prev) {
@@ -2500,7 +2521,6 @@ public:
             decks_[oldIdx].fadeGen.fetch_add(1);
 
             newIdx = 1 - oldIdx;
-            activeDeckIdx_.store(newIdx);
             if (slotIndex == -2) {
                 // Hourly time signal must start its 1st pip at full amplitude (no fade-in ramp)
                 decks_[newIdx].fadeType.store(0);
@@ -2571,6 +2591,10 @@ public:
             ch.pendingCmd.loop = (loop != 0);
             ch.hasPendingCmd = true;
         }
+        if (canCrossfade) {
+            // Publish activeDeckIdx_ ONLY AFTER decks_[newIdx] state & pendingCmd are fully initialized
+            activeDeckIdx_.store(newIdx);
+        }
         ch.cmdCv.notify_one();
         return 1;
     }
@@ -2585,14 +2609,17 @@ public:
         std::lock_guard<std::mutex> guard(recMutex_);
         uint32_t engineRate = sampleRate_.load();
         if (engineRate < 16000 || engineRate > 192000) engineRate = 48000;
-        recSampleRate_.store(engineRate);
+        uint32_t encRate = (engineRate == 44100 || engineRate == 48000) ? engineRate : 48000;
+        recSampleRate_.store(encRate);
         recFramesWritten_.store(0);
         recRing_.Resize(static_cast<size_t>(engineRate) * 2); // 2s lock-free ring
         recRing_.Clear();
         recStopRequested_.store(false);
         recStartHr_.store(E_FAIL);
-        recReadyEvent_.Reset(CreateEventW(nullptr, TRUE, FALSE, nullptr));
-        recEvent_.Reset(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+        if (!recReadyEvent_.Get()) recReadyEvent_.Reset(CreateEventW(nullptr, TRUE, FALSE, nullptr));
+        else ResetEvent(recReadyEvent_.Get());
+        if (!recEvent_.Get()) recEvent_.Reset(CreateEventW(nullptr, FALSE, FALSE, nullptr));
+        else ResetEvent(recEvent_.Get());
         recFilePath_ = filePath;
         recBitrateBps_ = (bitrateBps >= 32000 && bitrateBps <= 320000) ? bitrateBps : 96000;
 
@@ -2707,13 +2734,13 @@ public:
         outClient.Reset();
         outDev.Reset();
 
-        // Store config
-        micDeviceId_ = cfg->micDeviceId;
-        outputDeviceId_ = cfg->outputDeviceId;
+        // Store config with bounded string lengths from FFI fixed wchar_t[256] fields
+        micDeviceId_ = BoundedWide(cfg->micDeviceId, 256);
+        outputDeviceId_ = BoundedWide(cfg->outputDeviceId, 256);
         musicSourceMode_ = cfg->musicSourceMode;
         targetPid_ = cfg->targetPid;
-        loopbackDeviceId_ = cfg->loopbackDeviceId;
-        monitorDeviceId_ = cfg->monitorDeviceId;
+        loopbackDeviceId_ = BoundedWide(cfg->loopbackDeviceId, 256);
+        monitorDeviceId_ = BoundedWide(cfg->monitorDeviceId, 256);
         sampleRate_.store(engineRate);
 
         size_t ringFrames = (static_cast<size_t>(engineRate) * kMaxRingMs) / 1000;
@@ -3177,6 +3204,21 @@ private:
                         eof = true;
                         break;
                     }
+                    if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+                        ComPtr<IMFMediaType> newActual;
+                        if (SUCCEEDED(reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), &newActual)) && newActual) {
+                            uint32_t nr = srcRate, nc = srcCh, nb = srcBits;
+                            newActual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &nr);
+                            newActual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &nc);
+                            newActual->GetUINT32(MF_MT_AUDIO_BITS_PER_SAMPLE, &nb);
+                            if (nr >= 8000 && nr <= 192000) srcRate = nr;
+                            if (nc > 0) srcCh = nc;
+                            if (nb > 0) srcBits = nb;
+                            decFmt.channels = static_cast<int>(srcCh);
+                            decFmt.bitsPerSample = static_cast<int>(srcBits);
+                            decFmt.blockAlign = static_cast<int>(srcCh * (srcBits / 8));
+                        }
+                    }
                     if (!sample) continue;
                     ComPtr<IMFMediaBuffer> buf;
                     if (FAILED(sample->ConvertToContiguousBuffer(&buf)) || !buf) continue;
@@ -3501,9 +3543,10 @@ private:
                 DeckChannel& ch = decks_[c];
                 bool isActiveCh = (c == aIdx);
                 uint64_t chGen = ch.gen.load();
+                uint64_t chFadeGen = ch.fadeGen.load();
                 int chSlot = ch.activeSlot.load();
                 chEnv[c].SyncGeneration(chGen, chSlot == -2);
-                chFade[c].Sync(ch.fadeGen.load(), ch.fadeType.load(), ch.fadeDurationMs.load(), engineRate);
+                chFade[c].Sync(chFadeGen, ch.fadeType.load(), ch.fadeDurationMs.load(), engineRate);
                 bool wantPlay = ch.isPlaying.load() && (!isActiveCh || (!paused && !wantAutoPause));
                 bool needPop = chEnv[c].NeedsPop(wantPlay);
                 bool needOut = chEnv[c].NeedsOutput(wantPlay);
@@ -3526,15 +3569,24 @@ private:
                 }
                 if (fadeFinished) {
                     chEnv[c].ResetSilent();
-                    ch.stopFlag.store(true);
-                    ch.isPlaying.store(false);
-                    ch.activeSlot.store(-1);
-                    ch.positionMs.store(0);
-                    ch.durationMs.store(0);
-                    // Keep ch.fadeType latched (do NOT reset to 0) so chFade/chMonFade stay at 0.0f until next fadeGen
-                    ch.cmdCv.notify_one();
-                    if (isActiveCh && deckFadingOut_.load()) {
-                        deckFadingOut_.store(false);
+                    bool stillSameGen = false;
+                    {
+                        std::lock_guard<std::mutex> cg(ch.cmdMutex);
+                        if (ch.gen.load() == chGen && ch.fadeGen.load() == chFadeGen) {
+                            stillSameGen = true;
+                            ch.stopFlag.store(true);
+                            ch.isPlaying.store(false);
+                            ch.activeSlot.store(-1);
+                            ch.positionMs.store(0);
+                            ch.durationMs.store(0);
+                        }
+                    }
+                    if (stillSameGen) {
+                        // Keep ch.fadeType latched (do NOT reset to 0) so chFade/chMonFade stay at 0.0f until next fadeGen
+                        ch.cmdCv.notify_one();
+                        if (isActiveCh && deckFadingOut_.load()) {
+                            deckFadingOut_.store(false);
+                        }
                     }
                 }
             }
@@ -4602,14 +4654,13 @@ private:
 
         ComPtr<IMFSinkWriter> writer;
         DWORD streamIdx = 0;
-        if (SUCCEEDED(hr)) {
-            hr = MFCreateSinkWriterFromURL(filePath.c_str(), nullptr, attrs.Get(), &writer);
-        }
 
         auto tryConfigureAac = [&](uint32_t avgBytesPerSec) -> HRESULT {
-            if (!writer) return E_POINTER;
+            ComPtr<IMFSinkWriter> candidate;
+            HRESULT r = MFCreateSinkWriterFromURL(filePath.c_str(), nullptr, attrs.Get(), &candidate);
+            if (FAILED(r) || !candidate) return FAILED(r) ? r : E_POINTER;
             ComPtr<IMFMediaType> outType;
-            HRESULT r = MFCreateMediaType(&outType);
+            r = MFCreateMediaType(&outType);
             if (FAILED(r)) return r;
             outType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Audio);
             outType->SetGUID(MF_MT_SUBTYPE, MFAudioFormat_AAC);
@@ -4619,7 +4670,8 @@ private:
             outType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, avgBytesPerSec);
             outType->SetUINT32(MF_MT_AAC_PAYLOAD_TYPE, 0);
             outType->SetUINT32(MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION, 0x29);
-            r = writer->AddStream(outType.Get(), &streamIdx);
+            DWORD candStreamIdx = 0;
+            r = candidate->AddStream(outType.Get(), &candStreamIdx);
             if (FAILED(r)) return r;
 
             ComPtr<IMFMediaType> inType;
@@ -4632,7 +4684,12 @@ private:
             inType->SetUINT32(MF_MT_AUDIO_NUM_CHANNELS, kOutChannels);
             inType->SetUINT32(MF_MT_AUDIO_BLOCK_ALIGNMENT, kOutChannels * sizeof(int16_t));
             inType->SetUINT32(MF_MT_AUDIO_AVG_BYTES_PER_SECOND, encRate * kOutChannels * sizeof(int16_t));
-            return writer->SetInputMediaType(streamIdx, inType.Get(), nullptr);
+            r = candidate->SetInputMediaType(candStreamIdx, inType.Get(), nullptr);
+            if (SUCCEEDED(r)) {
+                writer = candidate;
+                streamIdx = candStreamIdx;
+            }
+            return r;
         };
 
         if (SUCCEEDED(hr)) {
@@ -5493,6 +5550,16 @@ MMM_API int __cdecl MMM_AnalyzeTrackLoudness(const wchar_t* filePath, float* out
                         ComPtr<IMFSample> sample;
                         if (FAILED(reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0, &sIdx, &flags, &ts, &sample))) break;
                         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+                        if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+                            ComPtr<IMFMediaType> newActual;
+                            if (SUCCEEDED(reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), &newActual)) && newActual) {
+                                uint32_t nr = srcRate, nc = srcCh;
+                                newActual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &nr);
+                                newActual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &nc);
+                                if (nr > 0) srcRate = nr;
+                                if (nc > 0) srcCh = nc;
+                            }
+                        }
                         if (sample) feedSample(sample.Get());
                         ++readFrames;
                     }
@@ -5504,6 +5571,16 @@ MMM_API int __cdecl MMM_AnalyzeTrackLoudness(const wchar_t* filePath, float* out
                     ComPtr<IMFSample> sample;
                     if (FAILED(reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0, &sIdx, &flags, &ts, &sample))) break;
                     if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+                    if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+                        ComPtr<IMFMediaType> newActual;
+                        if (SUCCEEDED(reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), &newActual)) && newActual) {
+                            uint32_t nr = srcRate, nc = srcCh;
+                            newActual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &nr);
+                            newActual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &nc);
+                            if (nr > 0) srcRate = nr;
+                            if (nc > 0) srcCh = nc;
+                        }
+                    }
                     if (sample) feedSample(sample.Get());
                 }
             }
@@ -5642,8 +5719,7 @@ MMM_API int __cdecl MMM_ProbeAudioDurationMs(const wchar_t* filePath) {
 
 MMM_API int __cdecl MMM_ExtractWaveformPeaks(const wchar_t* filePath, float* outPeaks, int peakCount, int* outDurationMs) {
     if (outDurationMs) *outDurationMs = 0;
-    if (!filePath || !*filePath || !outPeaks || peakCount <= 0) return 0;
-    if (peakCount < 16) peakCount = 16;
+    if (!filePath || !*filePath || !outPeaks || peakCount < 16) return 0;
     if (peakCount > 512) peakCount = 512;
     std::fill(outPeaks, outPeaks + peakCount, 0.0f);
 
@@ -5800,6 +5876,16 @@ MMM_API int __cdecl MMM_ExtractWaveformPeaks(const wchar_t* filePath, float* out
                         ComPtr<IMFSample> sample;
                         if (FAILED(reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0, &streamIdx, &flags, &ts, &sample))) break;
                         if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+                        if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+                            ComPtr<IMFMediaType> newActual;
+                            if (SUCCEEDED(reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), &newActual)) && newActual) {
+                                uint32_t nr = srcRate, nc = srcCh;
+                                newActual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &nr);
+                                newActual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &nc);
+                                if (nr > 0) srcRate = nr;
+                                if (nc > 0) srcCh = nc;
+                            }
+                        }
                         float p = computeSamplePeak(sample.Get());
                         if (p > bucketPeak) bucketPeak = p;
                     }
@@ -5817,6 +5903,16 @@ MMM_API int __cdecl MMM_ExtractWaveformPeaks(const wchar_t* filePath, float* out
                     ComPtr<IMFSample> sample;
                     if (FAILED(reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), 0, &streamIdx, &flags, &ts, &sample))) break;
                     if (flags & MF_SOURCE_READERF_ENDOFSTREAM) break;
+                    if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED) {
+                        ComPtr<IMFMediaType> newActual;
+                        if (SUCCEEDED(reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_AUDIO_STREAM), &newActual)) && newActual) {
+                            uint32_t nr = srcRate, nc = srcCh;
+                            newActual->GetUINT32(MF_MT_AUDIO_SAMPLES_PER_SECOND, &nr);
+                            newActual->GetUINT32(MF_MT_AUDIO_NUM_CHANNELS, &nc);
+                            if (nr > 0) srcRate = nr;
+                            if (nc > 0) srcCh = nc;
+                        }
+                    }
                     if (!sample) continue;
 
                     if (dur100ns > 0) {

@@ -218,7 +218,7 @@
                         <Grid Margin="8">
                             <Border Background="#FFFFFF" CornerRadius="10" IsHitTestVisible="False">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="14" ShadowDepth="4" Direction="270" Color="#475569" Opacity="0.26"/>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="4" Direction="270" Color="#475569" Opacity="0.26" RenderingBias="Performance"/>
                                 </Border.Effect>
                             </Border>
                             <Border Background="#FFFFFF" BorderBrush="#CBD5E1" BorderThickness="1"
@@ -257,7 +257,7 @@
                                     CornerRadius="12"
                                     IsHitTestVisible="False">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Color="#6F7F96" Opacity="0.23"/>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Color="#6F7F96" Opacity="0.23" RenderingBias="Performance"/>
                                 </Border.Effect>
                             </Border>
                             <Border Background="{TemplateBinding BorderBrush}"
@@ -308,18 +308,14 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="shadowHost" Background="{TemplateBinding Background}" CornerRadius="9"
-                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="6" ShadowDepth="1.5" Direction="270" Color="#475569" Opacity="0.22"/>
-                                </Border.Effect>
-                            </Border>
+                            <Border x:Name="shadowHost" Background="#2E334155" CornerRadius="9.5" Margin="0.5,2,0.5,-1.5"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
                             <Border x:Name="lampGlowHost"
                                     Background="{Binding (local:ConsoleLamp.GlowBrush), RelativeSource={RelativeSource TemplatedParent}}"
                                     Opacity="{Binding (local:ConsoleLamp.GlowOpacity), RelativeSource={RelativeSource TemplatedParent}}"
                                     CornerRadius="9" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="13" ShadowDepth="0" Color="#1E293B" Opacity="0.65"/>
+                                    <DropShadowEffect BlurRadius="13" ShadowDepth="0" Color="#1E293B" Opacity="0.65" RenderingBias="Performance"/>
                                 </Border.Effect>
                             </Border>
                             <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="9"
@@ -351,8 +347,11 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="skirt" Property="Opacity" Value="0.52"/>
                                 <Setter TargetName="shadowHost" Property="Opacity" Value="0"/>
-                                <Setter TargetName="lampGlowHost" Property="Opacity" Value="0"/>
+                                <Setter TargetName="lampGlowHost" Property="Visibility" Value="Collapsed"/>
                             </Trigger>
+                            <DataTrigger Binding="{Binding (local:ConsoleLamp.GlowOpacity), RelativeSource={RelativeSource TemplatedParent}}" Value="0">
+                                <Setter TargetName="lampGlowHost" Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
@@ -369,18 +368,14 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="shadowHost" Background="{TemplateBinding Background}" CornerRadius="10"
-                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="10" ShadowDepth="2.2" Direction="270" Color="#1E293B" Opacity="0.28"/>
-                                </Border.Effect>
-                            </Border>
+                            <Border x:Name="shadowHost" Background="#321E293B" CornerRadius="10.5" Margin="0.5,2.2,0.5,-1.8"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
                             <Border x:Name="lampGlowHost"
                                     Background="{TemplateBinding Background}"
                                     Opacity="0.28"
                                     CornerRadius="10" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#0F172A" Opacity="0.55"/>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#0F172A" Opacity="0.55" RenderingBias="Performance"/>
                                 </Border.Effect>
                             </Border>
                             <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="10"
@@ -415,7 +410,7 @@
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="skirt" Property="Opacity" Value="0.52"/>
                                 <Setter TargetName="shadowHost" Property="Opacity" Value="0"/>
-                                <Setter TargetName="lampGlowHost" Property="Opacity" Value="0"/>
+                                <Setter TargetName="lampGlowHost" Property="Visibility" Value="Collapsed"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -461,20 +456,14 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
                         <Grid>
-                            <Border x:Name="shadowHost" Background="#CBD5E1" CornerRadius="7"
-                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="4" ShadowDepth="1.2" Direction="270" Color="#64748B" Opacity="0.22"/>
-                                </Border.Effect>
-                            </Border>
+                            <Border x:Name="shadowHost" Background="#22475569" CornerRadius="7.5" Margin="0.5,1.6,0.5,-1.2"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
                             <Border x:Name="lampGlowHost"
-                                    Background="{Binding (local:ConsoleLamp.GlowBrush), RelativeSource={RelativeSource TemplatedParent}}"
+                                    Background="Transparent"
+                                    BorderBrush="{Binding (local:ConsoleLamp.GlowBrush), RelativeSource={RelativeSource TemplatedParent}}"
+                                    BorderThickness="2" Margin="-1.5"
                                     Opacity="{Binding (local:ConsoleLamp.GlowOpacity), RelativeSource={RelativeSource TemplatedParent}}"
-                                    CornerRadius="7" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#1E293B" Opacity="0.55"/>
-                                </Border.Effect>
-                            </Border>
+                                    CornerRadius="8.5" UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
                             <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="7"
                                     UseLayoutRounding="False" SnapsToDevicePixels="False">
                                 <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="6"
@@ -771,16 +760,12 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid>
-                            <Border x:Name="shadowHost" Background="#94A3B8" CornerRadius="9" Opacity="0.26"
-                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="7" ShadowDepth="2" Direction="270" Color="#475569" Opacity="0.35"/>
-                                </Border.Effect>
-                            </Border>
+                            <Border x:Name="shadowHost" Background="#2E334155" CornerRadius="9.5" Margin="0.5,2.2,0.5,-1.6"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
                             <Border x:Name="glowHost" Background="#16A34A" CornerRadius="9" Opacity="0"
                                     UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="12" ShadowDepth="0" Color="#15803D" Opacity="0.58"/>
+                                    <DropShadowEffect BlurRadius="12" ShadowDepth="0" Color="#15803D" Opacity="0.58" RenderingBias="Performance"/>
                                 </Border.Effect>
                             </Border>
                             <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="9"
@@ -816,8 +801,12 @@
                                 <Setter TargetName="shadowHost" Property="Opacity" Value="0.08"/>
                                 <Setter TargetName="face" Property="Margin" Value="1,1,1,1.5"/>
                             </Trigger>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="shadowHost" Property="Opacity" Value="0.16"/>
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="glowHost" Property="Opacity" Value="0.48"/>
                                 <Setter TargetName="skirt" Property="Background" Value="#115230"/>
                                 <Setter TargetName="face" Property="Background" Value="{StaticResource ModeKeyActiveJadeBg}"/>
@@ -846,16 +835,12 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Grid>
-                            <Border x:Name="shadowHost" Background="#1E293B" CornerRadius="9" Opacity="0.26"
-                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="8" ShadowDepth="2" Direction="270" Color="#0F172A" Opacity="0.42"/>
-                                </Border.Effect>
-                            </Border>
+                            <Border x:Name="shadowHost" Background="#3C0F172A" CornerRadius="9.5" Margin="0.5,2.2,0.5,-1.6"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
                             <Border x:Name="glowHost" Background="#EF4444" CornerRadius="9" Opacity="0"
                                     UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#DC2626" Opacity="0.72"/>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="0" Color="#DC2626" Opacity="0.72" RenderingBias="Performance"/>
                                 </Border.Effect>
                             </Border>
                             <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="9"
@@ -891,8 +876,12 @@
                                 <Setter TargetName="shadowHost" Property="Opacity" Value="0.10"/>
                                 <Setter TargetName="face" Property="Margin" Value="1,1,1,1.5"/>
                             </Trigger>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
                                 <Setter TargetName="shadowHost" Property="Opacity" Value="0.18"/>
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="glowHost" Property="Opacity" Value="0.72"/>
                                 <Setter TargetName="skirt" Property="Background" Value="#7F1D1D"/>
                                 <Setter TargetName="face" Property="Background" Value="{StaticResource MasterStopBtnBg}"/>
@@ -928,7 +917,7 @@
                             <Border x:Name="glowHost" Background="#2563EB" CornerRadius="7" Opacity="0"
                                     UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="9" ShadowDepth="0" Color="#2563EB" Opacity="0.50"/>
+                                    <DropShadowEffect BlurRadius="9" ShadowDepth="0" Color="#2563EB" Opacity="0.50" RenderingBias="Performance"/>
                                 </Border.Effect>
                             </Border>
                             <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="7"
@@ -948,7 +937,11 @@
                                 <Setter TargetName="face" Property="Background" Value="#DBEAFE"/>
                                 <Setter TargetName="skirt" Property="Background" Value="#3B82F6"/>
                             </Trigger>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="glowHost" Property="Opacity" Value="0.45"/>
                                 <Setter TargetName="skirt" Property="Background" Value="#1E40AF"/>
                                 <Setter TargetName="face" Property="Background">
@@ -992,12 +985,8 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="RadioButton">
                         <Grid>
-                            <Border x:Name="glowHost" Background="#16A34A" CornerRadius="6" Opacity="0"
-                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="6" ShadowDepth="0" Color="#15803D" Opacity="0.45"/>
-                                </Border.Effect>
-                            </Border>
+                            <Border x:Name="glowHost" Background="#2C16A34A" CornerRadius="6.5" Margin="-1.2" Opacity="0"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
                             <Border x:Name="skirt" Background="Transparent" CornerRadius="6"
                                     UseLayoutRounding="False" SnapsToDevicePixels="False">
                                 <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="5"
@@ -1012,7 +1001,11 @@
                                 <Setter Property="Foreground" Value="#0F172A"/>
                                 <Setter TargetName="face" Property="Background" Value="#EDF2F7"/>
                             </Trigger>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="glowHost" Property="Opacity" Value="0.34"/>
                                 <Setter TargetName="skirt" Property="Background" Value="#115230"/>
                                 <Setter TargetName="face" Property="Background" Value="{StaticResource ModeKeyActiveJadeBg}"/>
@@ -1043,16 +1036,12 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
                         <Grid>
-                            <Border x:Name="shadowHost" Background="#CBD5E1" CornerRadius="9"
-                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
-                                <Border.Effect>
-                                    <DropShadowEffect BlurRadius="5" ShadowDepth="1.5" Direction="270" Color="#64748B" Opacity="0.24"/>
-                                </Border.Effect>
-                            </Border>
+                            <Border x:Name="shadowHost" Background="#24475569" CornerRadius="9.5" Margin="0.5,1.8,0.5,-1.2"
+                                    UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False"/>
                             <Border x:Name="glowHost" Background="#2563EB" CornerRadius="9" Opacity="0"
                                     UseLayoutRounding="False" SnapsToDevicePixels="False" IsHitTestVisible="False">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#2563EB" Opacity="0.45"/>
+                                    <DropShadowEffect BlurRadius="10" ShadowDepth="0" Color="#2563EB" Opacity="0.45" RenderingBias="Performance"/>
                                 </Border.Effect>
                             </Border>
                             <Border x:Name="skirt" Background="{TemplateBinding BorderBrush}" CornerRadius="9"
@@ -1074,7 +1063,11 @@
                                 <Setter TargetName="face" Property="Background" Value="#EBF0F6"/>
                                 <Setter Property="Foreground" Value="#0F172A"/>
                             </Trigger>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
                             <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="glowHost" Property="Visibility" Value="Visible"/>
                                 <Setter TargetName="glowHost" Property="Opacity" Value="0.38"/>
                                 <Setter TargetName="skirt" Property="Background" Value="#2563EB"/>
                                 <Setter TargetName="face" Property="Background" Value="#EFF6FF"/>
@@ -1131,6 +1124,7 @@
                                         IsHitTestVisible="False"/>
                                 <!-- Machined metallic white thumb cap with tactile inner recess ring -->
                                 <Grid x:Name="knob" Width="14" Height="14" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0">
+                                    <Border Width="14" Height="14" CornerRadius="7" Background="#36334155" Margin="0,1.2,0,-0.8" IsHitTestVisible="False"/>
                                     <Border Width="14" Height="14" CornerRadius="7">
                                         <Border.Background>
                                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -1138,9 +1132,6 @@
                                                 <GradientStop Color="#E8EEF5" Offset="1.0"/>
                                             </LinearGradientBrush>
                                         </Border.Background>
-                                        <Border.Effect>
-                                            <DropShadowEffect BlurRadius="3" ShadowDepth="0.8" Direction="270" Color="#334155" Opacity="0.34"/>
-                                        </Border.Effect>
                                     </Border>
                                     <Border Width="6" Height="6" CornerRadius="3" BorderBrush="#CBD5E1" BorderThickness="1"
                                             Background="Transparent" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -1317,11 +1308,7 @@
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Grid Width="22" Height="16" Cursor="Hand">
-                                                    <Border Background="#94A3B8" CornerRadius="4" Margin="0,1,0,0" IsHitTestVisible="False">
-                                                        <Border.Effect>
-                                                            <DropShadowEffect BlurRadius="4" ShadowDepth="1.5" Direction="270" Color="#475569" Opacity="0.30"/>
-                                                        </Border.Effect>
-                                                    </Border>
+                                                    <Border Background="#2E475569" CornerRadius="4.5" Margin="0.5,1.6,0,-1.0" IsHitTestVisible="False"/>
                                                     <Border x:Name="cap" CornerRadius="4"
                                                             BorderBrush="#8FA0B5" BorderThickness="1,1,1,2">
                                                         <Border.Background>
@@ -1397,11 +1384,7 @@
                                         <Thumb.Template>
                                             <ControlTemplate TargetType="Thumb">
                                                 <Grid Width="13" Height="13" Cursor="Hand">
-                                                    <Border Background="#64748B" CornerRadius="6.5" Margin="0,1,0,0" Opacity="0.28" IsHitTestVisible="False">
-                                                        <Border.Effect>
-                                                            <DropShadowEffect BlurRadius="3" ShadowDepth="1" Direction="270" Color="#475569" Opacity="0.45"/>
-                                                        </Border.Effect>
-                                                    </Border>
+                                                    <Border Background="#30475569" CornerRadius="6.5" Margin="0,1.2,0,-0.8" IsHitTestVisible="False"/>
                                                     <Border x:Name="knob" CornerRadius="6.5"
                                                             Background="#FFFFFF" BorderBrush="#94A3B8" BorderThickness="1.2"/>
                                                 </Grid>

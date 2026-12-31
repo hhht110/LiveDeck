@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <vector>
 #include "AudioEngine.h"
 
@@ -369,6 +370,19 @@ int wmain() {
         stMv3.deckIsPlaying, stMv3.deckLevel, moveRemapOk ? 1 : 0);
     MMM_DeckStop();
 
+    wprintf(L"\n=== Test 6m: FFI Bounds & NaN Safety ===\n");
+    float guardPeaks[16];
+    for (int i = 0; i < 16; ++i) guardPeaks[i] = -123.0f;
+    int badCountRet = MMM_ExtractWaveformPeaks(wav1, guardPeaks, 5, nullptr);
+    bool guardIntact = (badCountRet == 0);
+    for (int i = 0; i < 16; ++i) {
+        if (guardPeaks[i] != -123.0f) guardIntact = false;
+    }
+    float nanVal = std::numeric_limits<float>::quiet_NaN();
+    MMM_SetMixParams(1, nanVal, nanVal, 1, nanVal, nanVal);
+    MMM_SetMixParams(1, 1.0f, 1.0f, 1, 0.55f, 0.025f);
+    wprintf(L"FfiSafety: badCountRet=%d guardIntact=%d\n", badCountRet, guardIntact ? 1 : 0);
+
     wprintf(L"\n=== Test 7: Rapid 30x Alternating Switch Stress Test ===\n");
     DWORD tSw0 = GetTickCount();
     bool rapidApiOk = true;
@@ -408,7 +422,7 @@ int wmain() {
                stP2.deckPositionMs == stP1.deckPositionMs &&
                stR.deckIsPaused == 0 && stR.deckPositionMs >= stP2.deckPositionMs &&
                st2.deckIsPlaying == 1 && st2.deckActiveSlot == 1 && monOk == 1 && pflTestOk && micMuteOk && bcastOk && recTestOk &&
-               trimTestOk && masterGainOk && masterMuteOk && sfxTestOk && seqFadeOk && paceOk && moveRemapOk &&
+               trimTestOk && masterGainOk && masterMuteOk && sfxTestOk && seqFadeOk && paceOk && moveRemapOk && guardIntact &&
                rapidApiOk && dtSwitch < 200 &&
                stRapid.deckIsPlaying == 1 && stRapid.deckActiveSlot == 1 && stRapid.deckLevel > 0.05f &&
                dspSelfTestOk == 1);

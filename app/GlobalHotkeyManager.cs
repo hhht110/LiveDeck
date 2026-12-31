@@ -56,6 +56,10 @@ namespace LiveDeck
         private const ushort RI_MOUSE_BUTTON_4_UP        = 0x0080; // XButton1 up
         private const ushort RI_MOUSE_BUTTON_5_DOWN      = 0x0100; // XButton2 down
         private const ushort RI_MOUSE_BUTTON_5_UP        = 0x0200; // XButton2 up
+        private const ushort MouseTrackedButtonsMask     = RI_MOUSE_MIDDLE_BUTTON_DOWN | RI_MOUSE_BUTTON_4_DOWN | RI_MOUSE_BUTTON_5_DOWN;
+        private const int RawInputBufferBytes            = 1024;
+        private static readonly uint RawInputHeaderSize  = (uint)Marshal.SizeOf(typeof(RAWINPUTHEADER));
+        private static readonly int RawHeaderDeviceOffset = Marshal.OffsetOf(typeof(RAWINPUTHEADER), "hDevice").ToInt32();
 
         private const ushort RI_KEY_BREAK = 0x01;
         private const uint JOY_RETURNBUTTONS = 0x0080;
@@ -128,6 +132,7 @@ namespace LiveDeck
         private static extern uint joyGetPosEx(uint uJoyID, ref JOYINFOEX pji);
 
         private IntPtr _hwnd = IntPtr.Zero;
+        private IntPtr _rawInputBuf = IntPtr.Zero;
         private HwndSource _source;
         private bool _rawInputRegistered;
         private bool _hidKeypadRegistered;
@@ -755,80 +760,81 @@ namespace LiveDeck
 
         private void HandleRawInput(IntPtr hRawInput)
         {
-            uint headerSize = (uint)Marshal.SizeOf(typeof(RAWINPUTHEADER));
-            uint dwSize = 0;
-            GetRawInputData(hRawInput, RID_INPUT, IntPtr.Zero, ref dwSize, headerSize);
-            if (dwSize == 0 || dwSize > 1024) return;
-
-            IntPtr buffer = Marshal.AllocHGlobal((int)dwSize);
-            try
+            if (_rawInputBuf == IntPtr.Zero)
             {
-                if (GetRawInputData(hRawInput, RID_INPUT, buffer, ref dwSize, headerSize) != dwSize) return;
-                var header = (RAWINPUTHEADER)Marshal.PtrToStructure(buffer, typeof(RAWINPUTHEADER));
-                int dataOffset = (int)headerSize;
+                _rawInputBuf = Marshal.AllocHGlobal(RawInputBufferBytes);
+            }
 
-                if (header.dwType == RIM_TYPEMOUSE)
+            uint dwSize = RawInputBufferBytes;
+            uint got = GetRawInputData(hRawInput, RID_INPUT, _rawInputBuf, ref dwSize, RawInputHeaderSize);
+            if (got == unchecked((uint)-1) || got < RawInputHeaderSize) return;
+
+            int dataOffset = (int)RawInputHeaderSize;
+            uint dwType = (uint)Marshal.ReadInt32(_rawInputBuf, 0);
+
+            if (dwType == RIM_TYPEMOUSE)
+            {
+                if (got < RawInputHeaderSize + 8) return;
+                ushort buttonFlags = (ushort)Marshal.ReadInt16(_rawInputBuf, dataOffset + 4);
+                // Zero-alloc fast exit for 99.9% pure mouse-move packets during window drag/resize
+                if ((buttonFlags & MouseTrackedButtonsMask) == 0) return;
+
+                IntPtr hDevice = Marshal.ReadIntPtr(_rawInputBuf, RawHeaderDeviceOffset);
+                string devName = GetRawInputDeviceName(hDevice);
+                if ((buttonFlags & RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0) HandleRawMouseButtonDown(VK_MBUTTON, hDevice, devName);
+                if ((buttonFlags & RI_MOUSE_BUTTON_4_DOWN) != 0) HandleRawMouseButtonDown(VK_XBUTTON1, hDevice, devName);
+                if ((buttonFlags & RI_MOUSE_BUTTON_5_DOWN) != 0) HandleRawMouseButtonDown(VK_XBUTTON2, hDevice, devName);
+            }
+            else if (dwType == RIM_TYPEKEYBOARD)
+            {
+                if (got < RawInputHeaderSize + 8) return;
+                ushort flags = (ushort)Marshal.ReadInt16(_rawInputBuf, dataOffset + 2);
+                ushort vkey = (ushort)Marshal.ReadInt16(_rawInputBuf, dataOffset + 6);
+                if (vkey == 0 || vkey == 0xFF || IsModifierVk(vkey)) return;
+
+                IntPtr hDevice = Marshal.ReadIntPtr(_rawInputBuf, RawHeaderDeviceOffset);
+                ulong devKey = ((ulong)(long)hDevice << 16) | vkey;
+                bool isUp = (flags & RI_KEY_BREAK) != 0;
+                if (isUp)
                 {
-                    if (dwSize < headerSize + 8) return;
-                    string devName = GetRawInputDeviceName(header.hDevice);
-                    ushort buttonFlags = (ushort)Marshal.ReadInt16(buffer, dataOffset + 4);
-                    if ((buttonFlags & RI_MOUSE_MIDDLE_BUTTON_DOWN) != 0) HandleRawMouseButtonDown(VK_MBUTTON, header.hDevice, devName);
-                    if ((buttonFlags & RI_MOUSE_BUTTON_4_DOWN) != 0) HandleRawMouseButtonDown(VK_XBUTTON1, header.hDevice, devName);
-                    if ((buttonFlags & RI_MOUSE_BUTTON_5_DOWN) != 0) HandleRawMouseButtonDown(VK_XBUTTON2, header.hDevice, devName);
+                    _pressedRawKeys.Remove(devKey);
+                    return;
                 }
-                else if (header.dwType == RIM_TYPEKEYBOARD)
+                if (!_pressedRawKeys.Add(devKey)) return; // suppress key-repeat per physical keyboard
+
+                string devName = GetRawInputDeviceName(hDevice);
+                if (IsCapturing)
                 {
-                    if (dwSize < headerSize + 8) return;
-                    ushort flags = (ushort)Marshal.ReadInt16(buffer, dataOffset + 2);
-                    ushort vkey = (ushort)Marshal.ReadInt16(buffer, dataOffset + 6);
-                    if (vkey == 0 || vkey == 0xFF || IsModifierVk(vkey)) return;
-
-                    ulong devKey = ((ulong)(long)header.hDevice << 16) | vkey;
-                    bool isUp = (flags & RI_KEY_BREAK) != 0;
-                    if (isUp)
-                    {
-                        _pressedRawKeys.Remove(devKey);
-                        return;
-                    }
-                    if (!_pressedRawKeys.Add(devKey)) return; // suppress key-repeat per physical keyboard
-
-                    string devName = GetRawInputDeviceName(header.hDevice);
-                    if (IsCapturing)
-                    {
-                        // Leave Esc / Backspace / Delete to WPF PreviewKeyDown for cancel / clear
-                        if (vkey == 0x1B || vkey == 0x08 || vkey == 0x2E) return;
-                        uint mods = GetCurrentModifiers();
-                        var cap = RawInputCaptured;
-                        if (cap != null) cap(mods, vkey, devName);
-                    }
-                    else if (_rawKeyboardBindings.Count > 0)
-                    {
-                        if (IsWithinPostCaptureGrace()) return;
-                        uint mods = GetCurrentModifiers();
-                        DispatchBinding(_rawKeyboardBindings, devName, mods, vkey);
-                    }
+                    // Leave Esc / Backspace / Delete to WPF PreviewKeyDown for cancel / clear
+                    if (vkey == 0x1B || vkey == 0x08 || vkey == 0x2E) return;
+                    uint mods = GetCurrentModifiers();
+                    var cap = RawInputCaptured;
+                    if (cap != null) cap(mods, vkey, devName);
                 }
-                else if (header.dwType == RIM_TYPEHID)
+                else if (_rawKeyboardBindings.Count > 0)
                 {
-                    if (dwSize < headerSize + 8) return;
-                    int sizeHid = Marshal.ReadInt32(buffer, dataOffset);
-                    int count = Marshal.ReadInt32(buffer, dataOffset + 4);
-                    if (sizeHid <= 0 || sizeHid > 64 || count <= 0 || count > 16) return;
-                    long totalPayload = (long)sizeHid * count;
-                    if (dataOffset + 8 + totalPayload > dwSize) return;
-
-                    byte[] payload = new byte[totalPayload];
-                    Marshal.Copy(IntPtr.Add(buffer, dataOffset + 8), payload, 0, (int)totalPayload);
-                    string devName = GetRawInputDeviceName(header.hDevice);
-                    for (int r = 0; r < count; r++)
-                    {
-                        HandleRawHidReport(header.hDevice, devName, payload, r * sizeHid, sizeHid);
-                    }
+                    if (IsWithinPostCaptureGrace()) return;
+                    uint mods = GetCurrentModifiers();
+                    DispatchBinding(_rawKeyboardBindings, devName, mods, vkey);
                 }
             }
-            finally
+            else if (dwType == RIM_TYPEHID)
             {
-                Marshal.FreeHGlobal(buffer);
+                if (got < RawInputHeaderSize + 8) return;
+                int sizeHid = Marshal.ReadInt32(_rawInputBuf, dataOffset);
+                int count = Marshal.ReadInt32(_rawInputBuf, dataOffset + 4);
+                if (sizeHid <= 0 || sizeHid > 64 || count <= 0 || count > 16) return;
+                long totalPayload = (long)sizeHid * count;
+                if (dataOffset + 8 + totalPayload > got) return;
+
+                IntPtr hDevice = Marshal.ReadIntPtr(_rawInputBuf, RawHeaderDeviceOffset);
+                byte[] payload = new byte[totalPayload];
+                Marshal.Copy(IntPtr.Add(_rawInputBuf, dataOffset + 8), payload, 0, (int)totalPayload);
+                string devName = GetRawInputDeviceName(hDevice);
+                for (int r = 0; r < count; r++)
+                {
+                    HandleRawHidReport(hDevice, devName, payload, r * sizeHid, sizeHid);
+                }
             }
         }
 
@@ -862,6 +868,11 @@ namespace LiveDeck
         {
             UnregisterAll();
             UnregisterRawInput();
+            if (_rawInputBuf != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(_rawInputBuf);
+                _rawInputBuf = IntPtr.Zero;
+            }
             if (_source != null)
             {
                 _source.RemoveHook(WndProc);

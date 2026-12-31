@@ -667,7 +667,8 @@ namespace LiveDeck
             try
             {
                 string dir = TimeSignalGenerator.EnsureTimeSignalsDirectory();
-                Process.Start("explorer.exe", dir);
+                if (!Directory.Exists(dir)) return;
+                Process.Start(new ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = false });
             }
             catch { }
         }

@@ -639,7 +639,11 @@ namespace LiveDeck
                 s.ModeMasterMuteHotkeyVk = 0x34;
                 s.ModeMasterMuteHotkeyLabel = "Ctrl+Shift+4";
             }
-            if (double.IsNaN(s.MasterGain) || s.MasterGain < 0.0 || s.MasterGain > 1.5) s.MasterGain = 1.0;
+            if (double.IsNaN(s.MicGain) || double.IsInfinity(s.MicGain) || s.MicGain < 0.0 || s.MicGain > 2.5) s.MicGain = 1.0;
+            if (double.IsNaN(s.MusicGain) || double.IsInfinity(s.MusicGain) || s.MusicGain < 0.0 || s.MusicGain > 5.0) s.MusicGain = 1.0;
+            if (double.IsNaN(s.MonitorGain) || double.IsInfinity(s.MonitorGain) || s.MonitorGain < 0.0 || s.MonitorGain > 1.5) s.MonitorGain = 0.8;
+            if (double.IsNaN(s.DuckingAmount) || double.IsInfinity(s.DuckingAmount) || s.DuckingAmount < 0.0 || s.DuckingAmount > 1.0) s.DuckingAmount = 0.55;
+            if (double.IsNaN(s.MasterGain) || double.IsInfinity(s.MasterGain) || s.MasterGain < 0.0 || s.MasterGain > 1.5) s.MasterGain = 1.0;
             if (s.EqBandsDb == null || s.EqBandsDb.Length != EqPresets.BandCount ||
                 (string.Equals(s.EqPresetName, EqPresets.MasterCarName, StringComparison.Ordinal) && s.EqBandsDb.All(v => Math.Abs(v) < 0.001f)))
             {
@@ -649,6 +653,16 @@ namespace LiveDeck
                 s.EqPreampDb = master.PreampDb;
                 s.EqStereoWidth = master.StereoWidth;
             }
+            else
+            {
+                for (int i = 0; i < s.EqBandsDb.Length; i++)
+                {
+                    if (float.IsNaN(s.EqBandsDb[i]) || float.IsInfinity(s.EqBandsDb[i]) || s.EqBandsDb[i] < -24.0f || s.EqBandsDb[i] > 24.0f)
+                        s.EqBandsDb[i] = 0.0f;
+                }
+            }
+            if (float.IsNaN(s.EqPreampDb) || float.IsInfinity(s.EqPreampDb) || s.EqPreampDb < -24.0f || s.EqPreampDb > 24.0f) s.EqPreampDb = -2.0f;
+            if (float.IsNaN(s.EqStereoWidth) || float.IsInfinity(s.EqStereoWidth) || s.EqStereoWidth < 0.0f || s.EqStereoWidth > 2.0f) s.EqStereoWidth = 1.35f;
             if (s.DuckingHoldSeconds <= 0.05) s.DuckingHoldSeconds = 1.5;
             if (s.DuckingReleaseSeconds <= 0.1) s.DuckingReleaseSeconds = 2.5;
             if (double.IsNaN(s.NoiseGateStrength) || s.NoiseGateStrength < 0.0 || s.NoiseGateStrength > 1.0) s.NoiseGateStrength = 0.55;

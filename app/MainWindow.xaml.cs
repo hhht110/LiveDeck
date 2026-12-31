@@ -771,7 +771,13 @@ namespace LiveDeck
         private int _lastPflPosMs;
 
         private const int WM_GETMINMAXINFO = 0x0024;
+        private const int WM_ENTERSIZEMOVE = 0x0231;
+        private const int WM_EXITSIZEMOVE = 0x0232;
         private const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+        private bool _isInSizeMoveLoop;
+        private bool _pendingViewportSnapAfterSizeMove;
+        private int _lastLampStateKey = -1;
+        private bool _isAudioRoutingInline;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct WIN32_POINT { public int x; public int y; }
@@ -816,7 +822,21 @@ namespace LiveDeck
 
         private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == WM_GETMINMAXINFO && lParam != IntPtr.Zero)
+            if (msg == WM_ENTERSIZEMOVE)
+            {
+                _isInSizeMoveLoop = true;
+            }
+            else if (msg == WM_EXITSIZEMOVE)
+            {
+                _isInSizeMoveLoop = false;
+                UpdateResponsiveScaleAndLayout();
+                if (_pendingViewportSnapAfterSizeMove)
+                {
+                    _pendingViewportSnapAfterSizeMove = false;
+                    UpdateSongPadsViewportSnap();
+                }
+            }
+            else if (msg == WM_GETMINMAXINFO && lParam != IntPtr.Zero)
             {
                 IntPtr monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
                 if (monitor != IntPtr.Zero)
@@ -1304,10 +1324,55 @@ namespace LiveDeck
             double logicalW = availW / _currentUiScale;
             double extraW = Math.Max(0.0, logicalW - BaseWindowWidth);
             double targetLeftW = Math.Round(BaseLeftColWidth + Math.Min(MaxLeftColWidth - BaseLeftColWidth, extraW * 0.35));
-            if (Math.Abs(ColLeftMixer.Width.Value - targetLeftW) >= 1.0)
+            double widthThreshold = _isInSizeMoveLoop ? 4.0 : 1.0;
+            if (Math.Abs(ColLeftMixer.Width.Value - targetLeftW) >= widthThreshold)
             {
                 ColLeftMixer.Width = new GridLength(targetLeftW);
                 if (ColTitlebarLeft != null) ColTitlebarLeft.Width = new GridLength(targetLeftW);
+            }
+
+            UpdateAudioRoutingDockMode(availH / _currentUiScale);
+        }
+
+        private void UpdateAudioRoutingDockMode(double logicalH)
+        {
+            if (InlineAudioRoutingHost == null || PopupAudioRoutingBodyHost == null || PanelAudioRoutingBody == null) return;
+            bool extOpen = ChkExternalLoopback != null && ChkExternalLoopback.IsChecked == true;
+            double enterH = extOpen ? 1130.0 : 1025.0;
+            double exitH = extOpen ? 1105.0 : 1000.0;
+            bool wantInline = _isAudioRoutingInline ? (logicalH >= exitH) : (logicalH >= enterH);
+            if (wantInline == _isAudioRoutingInline) return;
+
+            _isAudioRoutingInline = wantInline;
+            if (wantInline)
+            {
+                if (PopupAudioRouting != null && PopupAudioRouting.IsOpen)
+                    PopupAudioRouting.IsOpen = false;
+                PopupAudioRoutingBodyHost.Child = null;
+                InlineAudioRoutingHost.Child = PanelAudioRoutingBody;
+                if (AudioRoutingPopupTitleRow != null) AudioRoutingPopupTitleRow.Visibility = Visibility.Collapsed;
+                InlineAudioRoutingHost.Visibility = Visibility.Visible;
+                if (BtnToggleAudioRouting != null)
+                {
+                    BtnToggleAudioRouting.Visibility = Visibility.Collapsed;
+                    BtnToggleAudioRouting.IsChecked = false;
+                    BtnToggleAudioRouting.IsHitTestVisible = true;
+                }
+                if (InlineRoutingHeader != null) InlineRoutingHeader.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                InlineAudioRoutingHost.Child = null;
+                InlineAudioRoutingHost.Visibility = Visibility.Collapsed;
+                PopupAudioRoutingBodyHost.Child = PanelAudioRoutingBody;
+                if (AudioRoutingPopupTitleRow != null) AudioRoutingPopupTitleRow.Visibility = Visibility.Visible;
+                if (InlineRoutingHeader != null) InlineRoutingHeader.Visibility = Visibility.Collapsed;
+                if (BtnToggleAudioRouting != null)
+                {
+                    BtnToggleAudioRouting.Visibility = Visibility.Visible;
+                    BtnToggleAudioRouting.IsChecked = false;
+                    BtnToggleAudioRouting.IsHitTestVisible = true;
+                }
             }
         }
 
@@ -1441,6 +1506,11 @@ namespace LiveDeck
             bool isPlaying = hasActive && !_lastDeckPaused && !isFadingOut;
             bool isPaused = hasActive && _lastDeckPaused;
             bool isStopped = !hasActive;
+
+            int lampKey = (isPlaying ? 1 : 0) | (isPaused ? 2 : 0) | (isStopped ? 4 : 0) | (isFadingOut ? 8 : 0);
+            // Skip redundant 30Hz DP writes and ClearValue calls when static state has not changed
+            if (!isPaused && !isFadingOut && lampKey == _lastLampStateKey) return;
+            _lastLampStateKey = lampKey;
 
             // Play button: lit vibrant green ONLY when playing; calm matte otherwise
             if (BtnPlayPauseDeck != null)
@@ -2753,13 +2823,15 @@ namespace LiveDeck
                 CornerRadius = new CornerRadius(5),
                 Background = accentBrush,
                 Opacity = 0.0,
+                Visibility = Visibility.Collapsed,
                 IsHitTestVisible = false,
                 Effect = new System.Windows.Media.Effects.DropShadowEffect
                 {
                     BlurRadius = 9,
                     ShadowDepth = 0,
                     Color = accent,
-                    Opacity = 0.72
+                    Opacity = 0.72,
+                    RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
                 }
             };
             var indexBadge = new Border
@@ -4118,6 +4190,18 @@ namespace LiveDeck
                     _lastActiveSlot--;
                     AudioEngineNative.MMM_DeckRemapAfterSlotRemoved(slotIndex);
                 }
+                if (_lastDeckNativeSlot > slotIndex)
+                {
+                    _lastDeckNativeSlot--;
+                }
+                if (_eofNextSlotToPlay == slotIndex)
+                {
+                    _eofNextSlotToPlay = -1;
+                }
+                else if (_eofNextSlotToPlay > slotIndex)
+                {
+                    _eofNextSlotToPlay--;
+                }
                 if (_pflActiveSlot == slotIndex)
                 {
                     StopPflPlayback();
@@ -4463,6 +4547,12 @@ namespace LiveDeck
 
         private void SongPadsHostGrid_SizeChanged(object sender, SizeChangedEventArgs e)
         {
+            if (_isInSizeMoveLoop)
+            {
+                // Coalesce cascading pad-height mutations until mouse releases the resize border
+                _pendingViewportSnapAfterSizeMove = true;
+                return;
+            }
             UpdateSongPadsViewportSnap();
         }
 
@@ -5167,6 +5257,7 @@ namespace LiveDeck
 
         private void StartNextPlayQueueItem(bool useFadeIn, int overrideFadeInMs = 0)
         {
+            if (_isQueueDragging) FinishQueueDrag(commit: false);
             if (!_isRunning || _isMasterMuted)
             {
                 if (!_isRunning) TxtFooterStatus.Text = "请先点击左下角「启动调音台」，再播放待播队列";
@@ -5769,7 +5860,9 @@ namespace LiveDeck
             }
 
             SaveSettings();
+            if (_captureKind == HotkeyCaptureKind.Slot) EndHotkeyCapture();
             RebuildSongPads();
+            RegisterHotkeysIfEnabled();
             UpdateSignalFlowDisplay();
             RefreshBroadcastAutoBarUi();
 
@@ -6129,6 +6222,10 @@ namespace LiveDeck
                 _playQueue.Insert(dest, moved);
                 UpdatePlayQueueVisuals();
             }
+            else if (wasDragging)
+            {
+                UpdatePlayQueueVisuals();
+            }
         }
 
         private void PlayQueueListHostGrid_PreviewMouseMove(object sender, System.Windows.Input.MouseEventArgs e)
@@ -6313,6 +6410,7 @@ namespace LiveDeck
                         {
                             ui.IndexBadgeGlow.Background = BrushLampAmberGlow;
                             ui.IndexBadgeGlow.Opacity = 0.78;
+                            ui.IndexBadgeGlow.Visibility = Visibility.Visible;
                         }
                         if (ui.KeyBadge != null && (_captureKind != HotkeyCaptureKind.Slot || _capturingHotkeySlot != i))
                         {
@@ -6359,6 +6457,7 @@ namespace LiveDeck
                         {
                             ui.IndexBadgeGlow.Background = BrushPadActivePlayBorder;
                             ui.IndexBadgeGlow.Opacity = 0.65;
+                            ui.IndexBadgeGlow.Visibility = Visibility.Visible;
                         }
                         if (ui.KeyBadge != null && (_captureKind != HotkeyCaptureKind.Slot || _capturingHotkeySlot != i))
                         {
@@ -6422,6 +6521,7 @@ namespace LiveDeck
                     {
                         ui.IndexBadgeGlow.Background = BrushLampAmberGlow;
                         ui.IndexBadgeGlow.Opacity = 0.72;
+                        ui.IndexBadgeGlow.Visibility = Visibility.Visible;
                     }
                     if (ui.LiveStatusBadge != null)
                     {
@@ -6484,7 +6584,11 @@ namespace LiveDeck
                         ui.IndexBadge.BorderBrush = BrushSlotIdleBadgeBorder;
                     }
                     if (ui.TxtIndex != null) ui.TxtIndex.Foreground = hasFile ? BrushSlotIdleBadgeText : BrushTextIdle;
-                    if (ui.IndexBadgeGlow != null) ui.IndexBadgeGlow.Opacity = 0.0;
+                    if (ui.IndexBadgeGlow != null)
+                    {
+                        ui.IndexBadgeGlow.Opacity = 0.0;
+                        ui.IndexBadgeGlow.Visibility = Visibility.Collapsed;
+                    }
                     if (ui.LiveStatusBadge != null) ui.LiveStatusBadge.Visibility = Visibility.Collapsed;
                     if (ui.TxtTitle != null)
                     {
@@ -6909,6 +7013,7 @@ namespace LiveDeck
 
         private void BtnToggleAudioRouting_Click(object sender, RoutedEventArgs e)
         {
+            if (_isAudioRoutingInline) return;
             if (PopupAudioRouting == null || BtnToggleAudioRouting == null) return;
             bool wantOpen = BtnToggleAudioRouting.IsChecked == true;
             if (wantOpen && PopupPlayHistory != null && PopupPlayHistory.IsOpen)
@@ -7800,19 +7905,27 @@ namespace LiveDeck
             double cur = DuckLampBox.Intensity;
             double coeff = (intensity > cur) ? 0.58 : 0.22;
             double next = cur + (intensity - cur) * coeff;
-            if (next < 0.01 && intensity == 0.0) next = 0.0;
-            DuckLampBox.Intensity = next;
+            if (next < 0.022 && intensity == 0.0) next = 0.0;
+            if (Math.Abs(next - cur) > 0.004 || (next == 0.0 && cur != 0.0))
+            {
+                DuckLampBox.Intensity = next;
+            }
 
+            string newLabel;
             if (next > 0.22)
             {
                 int attenDb = (int)Math.Round(20.0 * Math.Log10(Math.Max(0.01, curDuckGain)));
                 if (attenDb > -1) attenDb = -1;
                 if (attenDb < -40) attenDb = -40;
-                DuckLampBox.LabelText = string.Format("人声闪避\n{0} dB", attenDb);
+                newLabel = string.Format("人声闪避\n{0} dB", attenDb);
             }
             else
             {
-                DuckLampBox.LabelText = "人声闪避";
+                newLabel = "人声闪避";
+            }
+            if (!string.Equals(DuckLampBox.LabelText, newLabel, StringComparison.Ordinal))
+            {
+                DuckLampBox.LabelText = newLabel;
             }
         }
 
@@ -7959,22 +8072,40 @@ namespace LiveDeck
             bool canPreAlert = (_autoPhase == AutoBroadcastPhase.Idle || _autoPhase == AutoBroadcastPhase.PlayingProgramQueue);
             if (_autoPhase == AutoBroadcastPhase.AiringTimeSignal || _autoPhase == AutoBroadcastPhase.PreparingTimeSignal)
             {
+                BroadcastClockPreAlertGlow.Visibility = Visibility.Visible;
                 BroadcastClockPreAlertGlow.Opacity = 0.55 + 0.25 * Math.Sin(_blinkTick * 0.20);
                 if (BroadcastClockFrame != null) BroadcastClockFrame.Background = BrushClockFrameAlert;
-                if (BroadcastAutoBarGlow != null) BroadcastAutoBarGlow.Opacity = 0.45 + 0.22 * Math.Sin(_blinkTick * 0.20);
+                if (BroadcastAutoBarGlow != null)
+                {
+                    BroadcastAutoBarGlow.Visibility = Visibility.Visible;
+                    BroadcastAutoBarGlow.Opacity = 0.45 + 0.22 * Math.Sin(_blinkTick * 0.20);
+                }
             }
             else if (autoLive && _settings.BroadcastPreAlertEnabled && canPreAlert &&
                      secToNextHour > 0 && secToNextHour <= 10 && secToNextHour > adv)
             {
+                BroadcastClockPreAlertGlow.Visibility = Visibility.Visible;
                 BroadcastClockPreAlertGlow.Opacity = 0.16 + 0.34 * (0.5 + 0.5 * Math.Sin(_blinkTick * 0.28));
                 if (BroadcastClockFrame != null) BroadcastClockFrame.Background = BrushClockFrameAlert;
-                if (BroadcastAutoBarGlow != null) BroadcastAutoBarGlow.Opacity = 0.12 + 0.20 * (0.5 + 0.5 * Math.Sin(_blinkTick * 0.28));
+                if (BroadcastAutoBarGlow != null)
+                {
+                    BroadcastAutoBarGlow.Visibility = Visibility.Visible;
+                    BroadcastAutoBarGlow.Opacity = 0.12 + 0.20 * (0.5 + 0.5 * Math.Sin(_blinkTick * 0.28));
+                }
             }
             else
             {
-                BroadcastClockPreAlertGlow.Opacity = 0.0;
+                if (BroadcastClockPreAlertGlow.Visibility != Visibility.Collapsed)
+                {
+                    BroadcastClockPreAlertGlow.Opacity = 0.0;
+                    BroadcastClockPreAlertGlow.Visibility = Visibility.Collapsed;
+                }
                 if (BroadcastClockFrame != null) BroadcastClockFrame.Background = BrushClockFrameIdle;
-                if (BroadcastAutoBarGlow != null) BroadcastAutoBarGlow.Opacity = 0.0;
+                if (BroadcastAutoBarGlow != null && BroadcastAutoBarGlow.Visibility != Visibility.Collapsed)
+                {
+                    BroadcastAutoBarGlow.Opacity = 0.0;
+                    BroadcastAutoBarGlow.Visibility = Visibility.Collapsed;
+                }
             }
         }
 
@@ -8789,7 +8920,7 @@ namespace LiveDeck
                 }
             }
             UpdateBroadcastClock();
-            UpdateBroadcastClockPulse();
+            if (!_isInSizeMoveLoop) UpdateBroadcastClockPulse();
 
             // Advance BreathingGap timer smoothly after hourly time signal completes
             if (_autoPhase == AutoBroadcastPhase.BreathingGap)
@@ -8809,18 +8940,24 @@ namespace LiveDeck
             NativeRuntimeStatus st;
             AudioEngineNative.MMM_GetStatus(out st);
             SyncPflUiFromStatus(st);
-            UpdateLivePadDotPulse();
-            SyncSfxActiveButtonVisual();
+            if (!_isInSizeMoveLoop)
+            {
+                UpdateLivePadDotPulse();
+                SyncSfxActiveButtonVisual();
+            }
 
             // Sync live recording elapsed indicator
             if (st.RecIsRecording != 0)
             {
                 _isRecordingActive = true;
-                if (RecDot != null) RecDot.Fill = ((_blinkTick / 12) % 2 == 0) ? BrushClipActive : BrushRecDotDim;
-                if (TxtRecordState != null)
+                if (!_isInSizeMoveLoop)
                 {
-                    int sec = Math.Max(0, st.RecElapsedMs / 1000);
-                    TxtRecordState.Text = string.Format("录制 {0:00}:{1:00}", sec / 60, sec % 60);
+                    if (RecDot != null) RecDot.Fill = ((_blinkTick / 12) % 2 == 0) ? BrushClipActive : BrushRecDotDim;
+                    if (TxtRecordState != null)
+                    {
+                        int sec = Math.Max(0, st.RecElapsedMs / 1000);
+                        TxtRecordState.Text = string.Format("录制 {0:00}:{1:00}", sec / 60, sec % 60);
+                    }
                 }
             }
             else if (_isRecordingActive)
@@ -8832,17 +8969,20 @@ namespace LiveDeck
             if (!_isRunning) return;
             if (st.IsRunning == 0) { StopMixingCore(); return; }
 
-            if (BarMic != null) BarMic.UpdateLevel(st.MicLevel);
-            if (BarMusic != null) BarMusic.UpdateLevel(st.MusicLevel);
-            if (BarOutput != null) BarOutput.UpdateLevel(st.OutputLevel);
-            UpdateMasterPeakReadout(st.OutputLevel);
-            UpdateClipLed(ClipMic, st.MicLevel, ref _clipMicHoldTicks);
-            UpdateClipLed(ClipMusic, st.MusicLevel, ref _clipMusicHoldTicks);
-            UpdateClipLed(ClipOutput, st.OutputLevel, ref _clipOutHoldTicks);
             _lastDuckGain = st.CurrentDuckGain;
-            UpdateDuckLedIndicator(st.IsDuckingActive != 0, st.CurrentDuckGain);
             _lastIsFadingOut = (st.DeckIsFadingOut != 0);
-            UpdateTransportLampStates(_lastIsFadingOut && _pendingTransition == null);
+            if (!_isInSizeMoveLoop)
+            {
+                if (BarMic != null) BarMic.UpdateLevel(st.MicLevel);
+                if (BarMusic != null) BarMusic.UpdateLevel(st.MusicLevel);
+                if (BarOutput != null) BarOutput.UpdateLevel(st.OutputLevel);
+                UpdateMasterPeakReadout(st.OutputLevel);
+                UpdateClipLed(ClipMic, st.MicLevel, ref _clipMicHoldTicks);
+                UpdateClipLed(ClipMusic, st.MusicLevel, ref _clipMusicHoldTicks);
+                UpdateClipLed(ClipOutput, st.OutputLevel, ref _clipOutHoldTicks);
+                UpdateDuckLedIndicator(st.IsDuckingActive != 0, st.CurrentDuckGain);
+                UpdateTransportLampStates(_lastIsFadingOut && _pendingTransition == null);
+            }
 
             // Real-time 30Hz smooth ducking sync for external loopback app headphones (zero double-ducking!)
             bool syncExtActive = ChkExternalLoopback.IsChecked == true &&
@@ -9366,7 +9506,11 @@ namespace LiveDeck
                     RecCapsule.Background = FreezeBrush(Color.FromRgb(254, 226, 226));
                     RecCapsule.BorderBrush = FreezeBrush(Color.FromRgb(220, 38, 38));
                 }
-                if (RecCapsuleGlow != null) RecCapsuleGlow.Opacity = 0.45;
+                if (RecCapsuleGlow != null)
+                {
+                    RecCapsuleGlow.Visibility = Visibility.Visible;
+                    RecCapsuleGlow.Opacity = 0.45;
+                }
                 if (IconRecMenuArrow != null) IconRecMenuArrow.Stroke = FreezeBrush(Color.FromRgb(185, 28, 28));
             }
             else
@@ -9382,7 +9526,11 @@ namespace LiveDeck
                     RecCapsule.Background = (System.Windows.Media.Brush)FindResource("GrayBevelBg");
                     RecCapsule.BorderBrush = FreezeBrush(Color.FromRgb(196, 205, 219));
                 }
-                if (RecCapsuleGlow != null) RecCapsuleGlow.Opacity = 0.0;
+                if (RecCapsuleGlow != null)
+                {
+                    RecCapsuleGlow.Opacity = 0.0;
+                    RecCapsuleGlow.Visibility = Visibility.Collapsed;
+                }
                 if (IconRecMenuArrow != null) IconRecMenuArrow.Stroke = FreezeBrush(Color.FromRgb(71, 85, 105));
             }
         }
@@ -9461,7 +9609,8 @@ namespace LiveDeck
             try
             {
                 string dir = GetRecordingsDirectory();
-                System.Diagnostics.Process.Start("explorer.exe", dir);
+                if (!Directory.Exists(dir)) return;
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "\"" + dir + "\"") { UseShellExecute = false });
             }
             catch (Exception ex)
             {
@@ -10193,6 +10342,7 @@ namespace LiveDeck
             if (_isInitializing) return;
             bool enabled = ChkExternalLoopback.IsChecked == true;
             PanelExternalLoopback.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            UpdateResponsiveScaleAndLayout();
             HotSwapMusicSourceIfRunning();
             SyncExternalAppVolumeToMonitor();
             UpdateSignalFlowDisplay();
