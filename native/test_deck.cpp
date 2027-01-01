@@ -383,6 +383,31 @@ int wmain() {
     MMM_SetMixParams(1, 1.0f, 1.0f, 1, 0.55f, 0.025f);
     wprintf(L"FfiSafety: badCountRet=%d guardIntact=%d\n", badCountRet, guardIntact ? 1 : 0);
 
+    wprintf(L"\n=== Test 6n: External Loopback PFL Gate (Zero Impact on Built-in Deck) ===\n");
+    int lpInit = MMM_GetLoopbackToAir();
+    MMM_SetLoopbackToAir(0);
+    int lpOff = MMM_GetLoopbackToAir();
+    bool lpDeckStarted = MMM_DeckPlayFile(0, wav1, 0, 0, err, 512) != 0;
+    Sleep(260);
+    MMM_RuntimeStatus stLp{};
+    MMM_GetStatus(&stLp);
+    MMM_DeckStop();
+    // Peak meter decay tau is 120ms: 0.320 * exp(-900/120) ≈ 0.00018 < 0.001
+    Sleep(900);
+    MMM_RuntimeStatus stIdle{};
+    MMM_GetStatus(&stIdle);
+    MMM_SetLoopbackToAir(1);
+    int lpOn = MMM_GetLoopbackToAir();
+    bool lpOk = (lpInit == 1) && (lpOff == 0) && (lpOn == 1) && lpDeckStarted &&
+                (stLp.deckIsPlaying == 1) && (stLp.deckLevel > 0.25f) &&
+                (stIdle.deckIsPlaying == 0) && (stIdle.musicLevel < 0.001f);
+    wprintf(L"LoopbackPfl: init=%d off=%d on=%d deckPlay=%d deckLvl=%.3f idleDeck=%d idleMusicLvl=%.5f ok=%d\n",
+        lpInit, lpOff, lpOn, stLp.deckIsPlaying, stLp.deckLevel, stIdle.deckIsPlaying, stIdle.musicLevel, lpOk ? 1 : 0);
+    if (!lpOk) {
+        MMM_Stop();
+        return 1;
+    }
+
     wprintf(L"\n=== Test 7: Rapid 30x Alternating Switch Stress Test ===\n");
     DWORD tSw0 = GetTickCount();
     bool rapidApiOk = true;

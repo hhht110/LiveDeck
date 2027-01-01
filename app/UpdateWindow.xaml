@@ -39,7 +39,7 @@
                             <TextBlock Text="LiveDeck 在线更新" FontSize="13.5" FontWeight="Bold" Foreground="#F8FAFC" VerticalAlignment="Center"/>
                             <Border Background="#1E293B" BorderBrush="#334155" BorderThickness="1" CornerRadius="4"
                                     Padding="6,1.5" Margin="9,0,0,0" VerticalAlignment="Center">
-                                <TextBlock x:Name="TxtCurrentVersion" Text="当前 v4.3.1"
+                                <TextBlock x:Name="TxtCurrentVersion" Text="当前 v4.3.2"
                                            Style="{StaticResource MonoNumText}" FontSize="10.5" Foreground="#CBD5E1"/>
                             </Border>
                         </StackPanel>

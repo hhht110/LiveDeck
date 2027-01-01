@@ -86,6 +86,8 @@ MMM_API int __cdecl MMM_GetMicMute();
 MMM_API void __cdecl MMM_SetMasterGain(float masterGain);
 MMM_API void __cdecl MMM_SetMasterMute(int muted);
 MMM_API int __cdecl MMM_GetMasterMute();
+MMM_API void __cdecl MMM_SetLoopbackToAir(int onAir);
+MMM_API int __cdecl MMM_GetLoopbackToAir();
 MMM_API void __cdecl MMM_SetMonitorParams(float monitorGain, int monitorMicEnabled);
 MMM_API void __cdecl MMM_SetMonitorFollowDuck(int followDuck);
 MMM_API int __cdecl MMM_UpdateMonitorDevice(const wchar_t* monitorDeviceId);

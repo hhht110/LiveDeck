@@ -211,6 +211,12 @@ namespace LiveDeck
         public static extern int MMM_GetMasterMute();
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern void MMM_SetLoopbackToAir(int onAir);
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
+        public static extern int MMM_GetLoopbackToAir();
+
+        [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]
         public static extern void MMM_SetMonitorParams(float monitorGain, int monitorMicEnabled);
 
         [DllImport(DllName, CallingConvention = CallingConvention.Cdecl)]

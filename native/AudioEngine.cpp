@@ -2228,6 +2228,14 @@ public:
         return masterMuted_.load() ? 1 : 0;
     }
 
+    void SetLoopbackToAir(int onAir) {
+        loopbackToAir_.store(onAir != 0 ? 1 : 0);
+    }
+
+    int GetLoopbackToAir() const {
+        return loopbackToAir_.load();
+    }
+
     void SetMonitorParams(float monitorGain, int monitorMicEnabled) {
         monitorGain_.store(ClampFinite(monitorGain, 0.0f, 1.5f, 0.8f));
         bool enableMicMon = (monitorMicEnabled != 0);
@@ -3469,6 +3477,8 @@ private:
         const float masterMuteStep = 1.0f / std::max(1.0f, 0.010f * static_cast<float>(engineRate));
         const float extCompCoeff = 1.0f - std::exp(-1.0f / (0.020f * static_cast<float>(engineRate)));
         float curExtComp = 1.0f;
+        const float loopAirCoeff = 1.0f - std::exp(-1.0f / (0.015f * static_cast<float>(engineRate)));
+        float curLoopToAir = loopbackToAir_.load() ? 1.0f : 0.0f;
         float curMicMuteFactor = 1.0f;
         float curMasterGain = masterGain_.load();
         float curMasterMute = masterMuted_.load() ? 0.0f : 1.0f;
@@ -3526,6 +3536,24 @@ private:
                     curExtComp += (targetExtComp - curExtComp) * extCompCoeff;
                     musicBuf[static_cast<size_t>(i) * 2] *= curExtComp;
                     musicBuf[static_cast<size_t>(i) * 2 + 1] *= curExtComp;
+                }
+                if (std::fabs(targetExtComp - curExtComp) < 1e-4f) {
+                    curExtComp = targetExtComp;
+                }
+            }
+
+            // Smooth 15ms PFL gate on external loopback bus ONLY (built-in deck/SFX/mic remain live on air)
+            float targetLoopAir = loopbackToAir_.load() ? 1.0f : 0.0f;
+            if (targetLoopAir == 0.0f && curLoopToAir == 0.0f) {
+                std::fill(musicBuf.begin(), musicBuf.end(), 0.0f);
+            } else if (targetLoopAir < 0.9999f || curLoopToAir < 0.9999f) {
+                for (UINT32 i = 0; i < framesToWrite; ++i) {
+                    curLoopToAir += (targetLoopAir - curLoopToAir) * loopAirCoeff;
+                    musicBuf[static_cast<size_t>(i) * 2] *= curLoopToAir;
+                    musicBuf[static_cast<size_t>(i) * 2 + 1] *= curLoopToAir;
+                }
+                if (std::fabs(targetLoopAir - curLoopToAir) < 1e-5f) {
+                    curLoopToAir = targetLoopAir;
                 }
             }
 
@@ -4833,6 +4861,7 @@ private:
     std::atomic<int> duckHoldMs_{1500};
     std::atomic<int> duckReleaseMs_{2500};
     std::atomic<float> externalCompGain_{1.0f};
+    std::atomic<int> loopbackToAir_{1};
     std::atomic<bool> musicCapIsFloat_{true};
     std::atomic<float> currentDuckGain_{1.0f};
     std::atomic<bool> isDuckingActive_{false};
@@ -5371,6 +5400,14 @@ MMM_API void __cdecl MMM_SetMasterGain(float masterGain) {
 
 MMM_API void __cdecl MMM_SetMasterMute(int muted) {
     AudioEngine::Instance().SetMasterMute(muted);
+}
+
+MMM_API void __cdecl MMM_SetLoopbackToAir(int onAir) {
+    AudioEngine::Instance().SetLoopbackToAir(onAir);
+}
+
+MMM_API int __cdecl MMM_GetLoopbackToAir() {
+    return AudioEngine::Instance().GetLoopbackToAir();
 }
 
 MMM_API int __cdecl MMM_GetMasterMute() {

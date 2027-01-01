@@ -469,6 +469,7 @@
                                 <Border x:Name="face" Background="{TemplateBinding Background}" CornerRadius="6"
                                         Margin="1,1,1,2">
                                     <Grid>
+                                        <Border x:Name="stateTint" CornerRadius="6" Background="Transparent" IsHitTestVisible="False"/>
                                         <Border Height="1" Margin="4,0.5,4,0" VerticalAlignment="Top" Background="#E5FFFFFF" CornerRadius="0.5" IsHitTestVisible="False"/>
                                         <Border Height="1" Margin="5,0,5,0.5" VerticalAlignment="Bottom" Background="#160F172A" CornerRadius="0.5" IsHitTestVisible="False"/>
                                         <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -479,9 +480,8 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="skirt" Property="Background" Value="#8A9AB0"/>
-                                <Setter TargetName="face" Property="Background" Value="#EBF0F6"/>
-                                <Setter Property="Foreground" Value="#0F172A"/>
+                                <Setter TargetName="skirt" Property="Opacity" Value="0.93"/>
+                                <Setter TargetName="stateTint" Property="Background" Value="#0E0F172A"/>
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="skirt" Property="RenderTransform">
@@ -491,7 +491,7 @@
                                 </Setter>
                                 <Setter TargetName="shadowHost" Property="Opacity" Value="0"/>
                                 <Setter TargetName="face" Property="Margin" Value="1"/>
-                                <Setter TargetName="face" Property="Background" Value="#DCE4EE"/>
+                                <Setter TargetName="stateTint" Property="Background" Value="#1C0F172A"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
                                 <Setter TargetName="skirt" Property="Opacity" Value="0.45"/>

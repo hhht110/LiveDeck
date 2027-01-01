@@ -780,19 +780,8 @@ namespace LiveDeck
         private bool _isAudioRoutingInline;
         private bool _isExtLoopbackGlassMode;
         private bool? _extLoopbackPanelIsDark;
-        private static readonly System.Windows.Media.Effects.BlurEffect LeftMixerBackdropBlur = CreateLeftMixerBackdropBlur();
-
-        private static System.Windows.Media.Effects.BlurEffect CreateLeftMixerBackdropBlur()
-        {
-            var blur = new System.Windows.Media.Effects.BlurEffect
-            {
-                Radius = 4.5,
-                KernelType = System.Windows.Media.Effects.KernelType.Gaussian,
-                RenderingBias = System.Windows.Media.Effects.RenderingBias.Performance
-            };
-            blur.Freeze();
-            return blur;
-        }
+        private bool? _audioRoutingBodyIsDark;
+        private bool _isExtLoopbackPflOnly;
 
         [StructLayout(LayoutKind.Sequential)]
         private struct WIN32_POINT { public int x; public int y; }
@@ -1356,6 +1345,25 @@ namespace LiveDeck
             }
 
             UpdateAudioRoutingDockMode(availH / _currentUiScale);
+            SyncAudioRoutingPopupBounds();
+        }
+
+        private void SyncAudioRoutingPopupBounds()
+        {
+            if (PopupAudioRoutingCardWrap == null) return;
+            double leftColW = (ColLeftMixer != null && ColLeftMixer.ActualWidth > 100) ? ColLeftMixer.ActualWidth : 612.0;
+            double cardW = Math.Max(480.0, leftColW - 16.0);
+            PopupAudioRoutingCardWrap.Width = cardW;
+            if (PopupAudioRoutingScale != null)
+            {
+                PopupAudioRoutingScale.ScaleX = _currentUiScale;
+                PopupAudioRoutingScale.ScaleY = _currentUiScale;
+            }
+            if (PopupAudioRouting != null)
+            {
+                PopupAudioRouting.HorizontalOffset = -17.0 * _currentUiScale;
+                PopupAudioRouting.VerticalOffset = 6.0 * _currentUiScale;
+            }
         }
 
         private void UpdateAudioRoutingDockMode(double logicalH)
@@ -1374,7 +1382,6 @@ namespace LiveDeck
                         PopupAudioRouting.IsOpen = false;
                     PopupAudioRoutingBodyHost.Child = null;
                     InlineAudioRoutingHost.Child = PanelAudioRoutingBody;
-                    if (AudioRoutingPopupTitleRow != null) AudioRoutingPopupTitleRow.Visibility = Visibility.Collapsed;
                     InlineAudioRoutingHost.Visibility = Visibility.Visible;
                     if (BtnToggleAudioRouting != null)
                     {
@@ -1390,7 +1397,6 @@ namespace LiveDeck
                     InlineAudioRoutingHost.Child = null;
                     InlineAudioRoutingHost.Visibility = Visibility.Collapsed;
                     PopupAudioRoutingBodyHost.Child = PanelAudioRoutingBody;
-                    if (AudioRoutingPopupTitleRow != null) AudioRoutingPopupTitleRow.Visibility = Visibility.Visible;
                     if (InlineRoutingHeader != null) InlineRoutingHeader.Visibility = Visibility.Collapsed;
                     if (BtnToggleAudioRouting != null)
                     {
@@ -1426,20 +1432,173 @@ namespace LiveDeck
             if (TxtExtLoopbackGlassSummary == null) return;
             var mode = GetSelectedSourceMode();
             string label = "选择软件";
+            string tip = "点击展开/收起外部软件内录设置";
             if (mode == MusicSourceMode.DeviceLoopback)
             {
                 var dev = CmbLoopbackDevice != null ? (CmbLoopbackDevice.SelectedItem as DeviceItem) : null;
-                label = (dev != null && !string.IsNullOrWhiteSpace(dev.Name)) ? ("设备：" + dev.Name) : "整个设备";
+                string devShort = dev != null ? (!string.IsNullOrWhiteSpace(dev.ShortName) ? dev.ShortName : dev.Name) : string.Empty;
+                label = !string.IsNullOrWhiteSpace(devShort) ? ("设备：" + devShort) : "整个设备";
+                if (dev != null && !string.IsNullOrWhiteSpace(dev.DisplayText))
+                    tip = "当前内录：" + dev.DisplayText + "\n点击展开/收起外部软件内录设置";
             }
             else
             {
                 var proc = CmbProcessSource != null ? (CmbProcessSource.SelectedItem as ProcessItem) : null;
-                if (proc != null && !string.IsNullOrWhiteSpace(proc.DisplayText))
+                if (proc != null)
                 {
-                    label = (mode == MusicSourceMode.ProcessExclude ? "排除：" : string.Empty) + proc.DisplayText;
+                    string cleanName = !string.IsNullOrWhiteSpace(proc.FriendlyName)
+                        ? proc.FriendlyName
+                        : (!string.IsNullOrWhiteSpace(proc.ProcessName) ? proc.ProcessName : proc.DisplayText);
+                    if (!string.IsNullOrWhiteSpace(cleanName))
+                    {
+                        label = (mode == MusicSourceMode.ProcessExclude ? "排除：" : string.Empty) + cleanName;
+                    }
+                    if (!string.IsNullOrWhiteSpace(proc.DisplayText))
+                        tip = "当前内录：" + proc.DisplayText + "\n点击展开/收起外部软件内录设置";
                 }
             }
             TxtExtLoopbackGlassSummary.Text = label;
+            if (BtnExtLoopbackGlassTrigger != null) BtnExtLoopbackGlassTrigger.ToolTip = tip;
+        }
+
+        private static readonly SolidColorBrush BrushExtPflDarkAmberBg = FreezeBrush(System.Windows.Media.Color.FromRgb(0x78, 0x35, 0x0F));
+        private static readonly SolidColorBrush BrushExtPflDarkAmberBorder = FreezeBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
+        private static readonly SolidColorBrush BrushExtPflDarkAmberFg = FreezeBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7));
+        private static readonly SolidColorBrush BrushExtPflLightAmberBg = FreezeBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7));
+        private static readonly SolidColorBrush BrushExtPflLightAmberBorder = FreezeBrush(System.Windows.Media.Color.FromRgb(0xD9, 0x77, 0x06));
+        private static readonly SolidColorBrush BrushExtPflLightAmberFg = FreezeBrush(System.Windows.Media.Color.FromRgb(0x92, 0x40, 0x0E));
+        private static readonly SolidColorBrush BrushExtPflDarkGreenBg = FreezeBrush(System.Windows.Media.Color.FromRgb(0x14, 0x53, 0x2D));
+        private static readonly SolidColorBrush BrushExtPflDarkGreenBorder = FreezeBrush(System.Windows.Media.Color.FromRgb(0x22, 0xC5, 0x5E));
+        private static readonly SolidColorBrush BrushExtPflDarkGreenFg = FreezeBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7));
+        private static readonly SolidColorBrush BrushExtPflDarkGreenDot = FreezeBrush(System.Windows.Media.Color.FromRgb(0x4A, 0xDE, 0x80));
+        private static readonly SolidColorBrush BrushExtPflLightGreenBg = FreezeBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7));
+        private static readonly SolidColorBrush BrushExtPflLightGreenBorder = FreezeBrush(System.Windows.Media.Color.FromRgb(0x16, 0xA3, 0x4A));
+        private static readonly SolidColorBrush BrushExtPflLightGreenFg = FreezeBrush(System.Windows.Media.Color.FromRgb(0x14, 0x53, 0x2D));
+        private static readonly SolidColorBrush BrushRoutingDarkLabel = FreezeBrush(System.Windows.Media.Color.FromRgb(0xB6, 0xC6, 0xDC));
+        private static readonly SolidColorBrush BrushRoutingLightLabel = FreezeBrush(System.Windows.Media.Color.FromRgb(0x64, 0x74, 0x8B));
+        private static readonly SolidColorBrush BrushRoutingDarkDivider = FreezeBrush(System.Windows.Media.Color.FromRgb(0x2A, 0x3F, 0x63));
+        private static readonly SolidColorBrush BrushRoutingLightDivider = FreezeBrush(System.Windows.Media.Color.FromRgb(0xE2, 0xE8, 0xF0));
+        private static readonly SolidColorBrush BrushExtSegDarkBg = FreezeBrush(System.Windows.Media.Color.FromRgb(0x0C, 0x15, 0x26));
+        private static readonly SolidColorBrush BrushExtSegLightBorder = FreezeBrush(System.Windows.Media.Color.FromRgb(0xCB, 0xD5, 0xE1));
+
+        private void UpdateExtLoopbackPflVisual()
+        {
+            if (BtnExtLoopbackPfl == null) return;
+            bool extOn = ChkExternalLoopback != null && ChkExternalLoopback.IsChecked == true;
+            BtnExtLoopbackPfl.Visibility = extOn ? Visibility.Visible : Visibility.Collapsed;
+            BtnExtLoopbackPfl.IsChecked = _isExtLoopbackPflOnly;
+            bool isDark = (_audioRoutingBodyIsDark == true);
+
+            if (_isExtLoopbackPflOnly)
+            {
+                if (isDark)
+                {
+                    BtnExtLoopbackPfl.Background = BrushExtPflDarkAmberBg;
+                    BtnExtLoopbackPfl.BorderBrush = BrushExtPflDarkAmberBorder;
+                    BtnExtLoopbackPfl.Foreground = BrushExtPflDarkAmberFg;
+                }
+                else
+                {
+                    BtnExtLoopbackPfl.Background = BrushExtPflLightAmberBg;
+                    BtnExtLoopbackPfl.BorderBrush = BrushExtPflLightAmberBorder;
+                    BtnExtLoopbackPfl.Foreground = BrushExtPflLightAmberFg;
+                }
+                if (ExtPflOnAirDot != null) ExtPflOnAirDot.Visibility = Visibility.Collapsed;
+                if (ExtPflHeadphoneIcon != null) ExtPflHeadphoneIcon.Visibility = Visibility.Visible;
+                if (TxtExtLoopbackPfl != null) TxtExtLoopbackPfl.Text = "仅自听";
+            }
+            else
+            {
+                if (isDark)
+                {
+                    BtnExtLoopbackPfl.Background = BrushExtPflDarkGreenBg;
+                    BtnExtLoopbackPfl.BorderBrush = BrushExtPflDarkGreenBorder;
+                    BtnExtLoopbackPfl.Foreground = BrushExtPflDarkGreenFg;
+                    if (ExtPflOnAirDot != null) ExtPflOnAirDot.Fill = BrushExtPflDarkGreenDot;
+                }
+                else
+                {
+                    BtnExtLoopbackPfl.Background = BrushExtPflLightGreenBg;
+                    BtnExtLoopbackPfl.BorderBrush = BrushExtPflLightGreenBorder;
+                    BtnExtLoopbackPfl.Foreground = BrushExtPflLightGreenFg;
+                    if (ExtPflOnAirDot != null) ExtPflOnAirDot.Fill = BrushExtPflLightGreenBorder;
+                }
+                if (ExtPflOnAirDot != null) ExtPflOnAirDot.Visibility = Visibility.Visible;
+                if (ExtPflHeadphoneIcon != null) ExtPflHeadphoneIcon.Visibility = Visibility.Collapsed;
+                if (TxtExtLoopbackPfl != null) TxtExtLoopbackPfl.Text = "推给观众";
+            }
+        }
+
+        private void BtnExtLoopbackPfl_Click(object sender, RoutedEventArgs e)
+        {
+            _isExtLoopbackPflOnly = !_isExtLoopbackPflOnly;
+            AudioEngineNative.MMM_SetLoopbackToAir(_isExtLoopbackPflOnly ? 0 : 1);
+            SyncExternalAppVolumeToMonitor();
+            UpdateExtLoopbackPflVisual();
+            UpdateSignalFlowDisplay();
+            if (TxtFooterStatus != null)
+            {
+                TxtFooterStatus.Text = _isExtLoopbackPflOnly
+                    ? "外部内录已切为「仅自听」：仅自己耳机试听，不送给观众（内置歌单与人声不受影响）"
+                    : "外部内录已恢复「推给观众」：当前软件声音已同步混入直播总线";
+            }
+        }
+
+        private void ApplyAudioRoutingBodyTheme(bool isDark)
+        {
+            if (_audioRoutingBodyIsDark == isDark) return;
+            _audioRoutingBodyIsDark = isDark;
+
+            if (isDark)
+            {
+                if (RoutingTopDividerBorder != null)
+                {
+                    RoutingTopDividerBorder.BorderThickness = new Thickness(0);
+                    RoutingTopDividerBorder.Padding = new Thickness(0);
+                }
+                if (LblRoutingMic != null) LblRoutingMic.Foreground = BrushRoutingDarkLabel;
+                if (LblRoutingOutput != null) LblRoutingOutput.Foreground = BrushRoutingDarkLabel;
+                if (LblRoutingMonitor != null) LblRoutingMonitor.Foreground = BrushRoutingDarkLabel;
+                var cmbStyle = TryFindResource("DarkOledComboBox") as Style;
+                if (cmbStyle != null)
+                {
+                    if (CmbMicDevice != null) CmbMicDevice.Style = cmbStyle;
+                    if (CmbOutputDevice != null) CmbOutputDevice.Style = cmbStyle;
+                    if (CmbMonitorDevice != null) CmbMonitorDevice.Style = cmbStyle;
+                }
+                var chkStyle = TryFindResource("DarkOledToggleSwitch") as Style;
+                if (chkStyle != null)
+                {
+                    if (ChkMonitorMic != null) ChkMonitorMic.Style = chkStyle;
+                    if (ChkExternalLoopback != null) ChkExternalLoopback.Style = chkStyle;
+                }
+                if (RoutingBottomDividerBorder != null)
+                    RoutingBottomDividerBorder.BorderBrush = BrushRoutingDarkDivider;
+            }
+            else
+            {
+                if (RoutingTopDividerBorder != null)
+                {
+                    RoutingTopDividerBorder.BorderBrush = BrushRoutingLightDivider;
+                    RoutingTopDividerBorder.BorderThickness = new Thickness(0, 1, 0, 0);
+                    RoutingTopDividerBorder.Padding = new Thickness(0, 8, 0, 0);
+                }
+                if (LblRoutingMic != null) LblRoutingMic.Foreground = BrushRoutingLightLabel;
+                if (LblRoutingOutput != null) LblRoutingOutput.Foreground = BrushRoutingLightLabel;
+                if (LblRoutingMonitor != null) LblRoutingMonitor.Foreground = BrushRoutingLightLabel;
+                if (CmbMicDevice != null) CmbMicDevice.ClearValue(FrameworkElement.StyleProperty);
+                if (CmbOutputDevice != null) CmbOutputDevice.ClearValue(FrameworkElement.StyleProperty);
+                if (CmbMonitorDevice != null) CmbMonitorDevice.ClearValue(FrameworkElement.StyleProperty);
+                var chkStyle = TryFindResource("ToggleSwitch") as Style;
+                if (chkStyle != null)
+                {
+                    if (ChkMonitorMic != null) ChkMonitorMic.Style = chkStyle;
+                    if (ChkExternalLoopback != null) ChkExternalLoopback.Style = chkStyle;
+                }
+                if (RoutingBottomDividerBorder != null)
+                    RoutingBottomDividerBorder.BorderBrush = BrushRoutingLightDivider;
+            }
+            UpdateExtLoopbackPflVisual();
         }
 
         private void ApplyExternalLoopbackPanelTheme(bool isDarkOled)
@@ -1451,8 +1610,8 @@ namespace LiveDeck
             {
                 if (ExternalLoopbackSegTrackBorder != null)
                 {
-                    ExternalLoopbackSegTrackBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x0F, 0x17, 0x2A));
-                    ExternalLoopbackSegTrackBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x33, 0x41, 0x55));
+                    ExternalLoopbackSegTrackBorder.Background = BrushExtSegDarkBg;
+                    ExternalLoopbackSegTrackBorder.BorderBrush = BrushRoutingDarkDivider;
                 }
                 var segStyle = TryFindResource("DarkOledSegmentRadio") as Style;
                 if (segStyle != null)
@@ -1476,8 +1635,8 @@ namespace LiveDeck
             {
                 if (ExternalLoopbackSegTrackBorder != null)
                 {
-                    ExternalLoopbackSegTrackBorder.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE2, 0xE8, 0xF0));
-                    ExternalLoopbackSegTrackBorder.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xCB, 0xD5, 0xE1));
+                    ExternalLoopbackSegTrackBorder.Background = BrushRoutingLightDivider;
+                    ExternalLoopbackSegTrackBorder.BorderBrush = BrushExtSegLightBorder;
                 }
                 var segStyle = TryFindResource("SegmentRadio") as Style;
                 if (segStyle != null)
@@ -1501,9 +1660,14 @@ namespace LiveDeck
             bool extOn = ChkExternalLoopback != null && ChkExternalLoopback.IsChecked == true;
             UpdateExternalLoopbackSummaryText();
 
+            bool isRoutingBodyDark = !_isAudioRoutingInline;
+            bool isExtLoopbackDark = !_isAudioRoutingInline || _isExtLoopbackGlassMode;
+            ApplyAudioRoutingBodyTheme(isRoutingBodyDark);
+            ApplyExternalLoopbackPanelTheme(isExtLoopbackDark);
+            UpdateExtLoopbackPflVisual();
+
             if (_isAudioRoutingInline && _isExtLoopbackGlassMode)
             {
-                ApplyExternalLoopbackPanelTheme(true);
                 if (BtnExtLoopbackGlassTrigger != null)
                     BtnExtLoopbackGlassTrigger.Visibility = extOn ? Visibility.Visible : Visibility.Collapsed;
 
@@ -1526,7 +1690,6 @@ namespace LiveDeck
             }
             else
             {
-                ApplyExternalLoopbackPanelTheme(false);
                 CloseExtLoopbackGlassOverlay();
                 if (BtnExtLoopbackGlassTrigger != null)
                     BtnExtLoopbackGlassTrigger.Visibility = Visibility.Collapsed;
@@ -1547,8 +1710,6 @@ namespace LiveDeck
             if (PlayQueuePopup != null && PlayQueuePopup.IsOpen) PlayQueuePopup.IsOpen = false;
             if (PopupPlayHistory != null && PopupPlayHistory.IsOpen) PopupPlayHistory.IsOpen = false;
             if (PanelExternalLoopback != null) PanelExternalLoopback.Visibility = Visibility.Visible;
-            if (LeftMixerCard != null && !ReferenceEquals(LeftMixerCard.Effect, LeftMixerBackdropBlur))
-                LeftMixerCard.Effect = LeftMixerBackdropBlur;
             ExtLoopbackGlassOverlay.Visibility = Visibility.Visible;
             PositionExtLoopbackGlassCard();
             Dispatcher.BeginInvoke(new Action(PositionExtLoopbackGlassCard), DispatcherPriority.Loaded);
@@ -1556,12 +1717,16 @@ namespace LiveDeck
 
         private void CloseExtLoopbackGlassOverlay()
         {
-            if (LeftMixerCard != null && LeftMixerCard.Effect != null)
-                LeftMixerCard.Effect = null;
             if (ExtLoopbackGlassOverlay != null && ExtLoopbackGlassOverlay.Visibility != Visibility.Collapsed)
             {
                 ExtLoopbackGlassOverlay.Visibility = Visibility.Collapsed;
             }
+        }
+
+        private void BtnCloseAudioRoutingPopup_Click(object sender, RoutedEventArgs e)
+        {
+            if (PopupAudioRouting != null)
+                PopupAudioRouting.IsOpen = false;
         }
 
         private void PositionExtLoopbackGlassCard()
@@ -1571,7 +1736,7 @@ namespace LiveDeck
             if (MainBodyGrid.ActualWidth < 100 || MainBodyGrid.ActualHeight < 100) return;
 
             double leftColW = (ColLeftMixer != null && ColLeftMixer.ActualWidth > 100) ? ColLeftMixer.ActualWidth : 612.0;
-            double cardW = Math.Max(420.0, Math.Min(leftColW - 28.0, 564.0));
+            double cardW = Math.Max(480.0, leftColW - 16.0);
             ExtLoopbackGlassCard.Width = cardW;
 
             System.Windows.Point anchor;
@@ -1593,7 +1758,8 @@ namespace LiveDeck
             }
             if (cardH < 40.0) cardH = 148.0;
 
-            double left = Math.Max(14.0, Math.Min(MainBodyGrid.ActualWidth - cardW - 14.0, anchor.X - 6.0));
+            // Match full inner width of LeftMixerCard (8px symmetrical margin, cleanly covering right-edge CLIP lights)
+            double left = 8.0;
             double top = Math.Max(8.0, anchor.Y + 8.0);
             if (top + cardH > MainBodyGrid.ActualHeight - 8.0)
             {
@@ -1634,14 +1800,14 @@ namespace LiveDeck
 
             if (_latestUpdateInfo != null && _latestUpdateInfo.HasUpdate)
             {
-                BtnVersionUpdate.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xFE, 0xF3, 0xC7));
-                BtnVersionUpdate.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xD9, 0x77, 0x06));
-                BtnVersionUpdate.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x92, 0x40, 0x0E));
+                BtnVersionUpdate.Background = BrushExtPflLightAmberBg;
+                BtnVersionUpdate.BorderBrush = BrushExtPflLightAmberBorder;
+                BtnVersionUpdate.Foreground = BrushExtPflLightAmberFg;
                 if (VersionBadgeDot != null) VersionBadgeDot.Visibility = Visibility.Collapsed;
                 if (IconVersionUpdate != null) IconVersionUpdate.Visibility = Visibility.Visible;
                 if (VersionBadgeSep != null)
                 {
-                    VersionBadgeSep.Fill = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF5, 0x9E, 0x0B));
+                    VersionBadgeSep.Fill = BrushExtPflDarkAmberBorder;
                     VersionBadgeSep.Visibility = Visibility.Visible;
                 }
                 TxtVersionBadge.Text = _latestUpdateInfo.VersionText;
@@ -1654,9 +1820,9 @@ namespace LiveDeck
             }
             else
             {
-                BtnVersionUpdate.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0xDC, 0xFC, 0xE7));
-                BtnVersionUpdate.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x16, 0xA3, 0x4A));
-                BtnVersionUpdate.Foreground = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x14, 0x53, 0x2D));
+                BtnVersionUpdate.Background = BrushExtPflLightGreenBg;
+                BtnVersionUpdate.BorderBrush = BrushExtPflLightGreenBorder;
+                BtnVersionUpdate.Foreground = BrushExtPflLightGreenFg;
                 if (VersionBadgeDot != null) VersionBadgeDot.Visibility = Visibility.Visible;
                 if (IconVersionUpdate != null) IconVersionUpdate.Visibility = Visibility.Collapsed;
                 if (VersionBadgeSep != null) VersionBadgeSep.Visibility = Visibility.Collapsed;
@@ -2591,11 +2757,37 @@ namespace LiveDeck
                     e.Handled = true;
                     return;
                 }
-                if (ExtLoopbackGlassOverlay != null && ExtLoopbackGlassOverlay.Visibility == Visibility.Visible)
+                bool anyCmbOpen = (CmbMicDevice != null && CmbMicDevice.IsDropDownOpen) ||
+                                  (CmbOutputDevice != null && CmbOutputDevice.IsDropDownOpen) ||
+                                  (CmbMonitorDevice != null && CmbMonitorDevice.IsDropDownOpen) ||
+                                  (CmbProcessSource != null && CmbProcessSource.IsDropDownOpen) ||
+                                  (CmbLoopbackDevice != null && CmbLoopbackDevice.IsDropDownOpen);
+                if (!anyCmbOpen)
                 {
-                    CloseExtLoopbackGlassOverlay();
-                    e.Handled = true;
-                    return;
+                    if (ExtLoopbackGlassOverlay != null && ExtLoopbackGlassOverlay.Visibility == Visibility.Visible)
+                    {
+                        CloseExtLoopbackGlassOverlay();
+                        e.Handled = true;
+                        return;
+                    }
+                    if (PopupAudioRouting != null && PopupAudioRouting.IsOpen)
+                    {
+                        PopupAudioRouting.IsOpen = false;
+                        e.Handled = true;
+                        return;
+                    }
+                    if (PlayQueuePopup != null && PlayQueuePopup.IsOpen)
+                    {
+                        PlayQueuePopup.IsOpen = false;
+                        e.Handled = true;
+                        return;
+                    }
+                    if (PopupPlayHistory != null && PopupPlayHistory.IsOpen)
+                    {
+                        PopupPlayHistory.IsOpen = false;
+                        e.Handled = true;
+                        return;
+                    }
                 }
             }
             if (_captureKind == HotkeyCaptureKind.None)
@@ -6068,6 +6260,7 @@ namespace LiveDeck
         private void OpenPlayQueuePopup()
         {
             if (PlayQueuePopup == null) return;
+            CloseExtLoopbackGlassOverlay();
             if (PopupAudioRouting != null && PopupAudioRouting.IsOpen) PopupAudioRouting.IsOpen = false;
             if (PopupPlayHistory != null && PopupPlayHistory.IsOpen) PopupPlayHistory.IsOpen = false;
             RebuildPlayQueuePopupList();
@@ -7318,8 +7511,8 @@ namespace LiveDeck
             else if (ChkExternalLoopback.IsChecked == true)
             {
                 var proc = CmbProcessSource.SelectedItem as ProcessItem;
-                FlowMusicHeader.Text = "外部内录";
-                FlowMusicText.Text = proc != null ? proc.FriendlyName : "已启用";
+                FlowMusicHeader.Text = _isExtLoopbackPflOnly ? "外部内录 · 仅自听" : "外部内录";
+                FlowMusicText.Text = proc != null ? proc.FriendlyName : (_isExtLoopbackPflOnly ? "未上播" : "已启用");
             }
             else
             {
@@ -7335,8 +7528,9 @@ namespace LiveDeck
             bool micRouteOn = _isRunning && !_isMasterMuted && mode != MixMode.MusicOnly && micGainOn;
             bool musicRouteActive = _isRunning && !_isMasterMuted && mode != MixMode.MicOnly && musicGainOn;
             bool hasSpecialAutoPlaying = _autoPhase == AutoBroadcastPhase.AiringTimeSignal || !string.IsNullOrEmpty(_autoActiveFolderTrackName);
-            bool hasPlayingMusic = musicRouteActive && ((_lastActiveSlot >= 0 && !_lastDeckPaused && !_lastDeckDuckAutoPaused) || hasSpecialAutoPlaying || ChkExternalLoopback.IsChecked == true);
-            bool hasPausedMusic = musicRouteActive && (_lastActiveSlot >= 0 && (_lastDeckPaused || _lastDeckDuckAutoPaused));
+            bool extOnAir = (ChkExternalLoopback.IsChecked == true) && !_isExtLoopbackPflOnly;
+            bool hasPlayingMusic = musicRouteActive && ((_lastActiveSlot >= 0 && !_lastDeckPaused && !_lastDeckDuckAutoPaused) || hasSpecialAutoPlaying || extOnAir);
+            bool hasPausedMusic = musicRouteActive && ((_lastActiveSlot >= 0 && (_lastDeckPaused || _lastDeckDuckAutoPaused)) || ((ChkExternalLoopback.IsChecked == true) && _isExtLoopbackPflOnly));
             bool anySourceEnabled = micRouteOn || musicRouteActive;
             bool outActive = _isRunning && !_isMasterMuted && masterGainOn && anySourceEnabled;
 
@@ -7391,6 +7585,7 @@ namespace LiveDeck
             }
             if (wantOpen)
             {
+                SyncAudioRoutingPopupBounds();
                 _restoreRoutingTriggerOnMouseUp = false;
                 SetRoutingTriggerHitTest(false);
             }
@@ -7571,9 +7766,23 @@ namespace LiveDeck
 
         private float ComputeTargetExternalSessionVol(float duckGain)
         {
+            if (_isMasterMuted)
+            {
+                return 0.0f;
+            }
             double musicSlider = Math.Max(0.0, Math.Min(1.0, SldMusicGain.Value));
             double effMusic = musicSlider * musicSlider;
             double mon = Math.Max(0.0, Math.Min(1.0, SldMonitorGain.Value));
+
+            if (_isExtLoopbackPflOnly)
+            {
+                if (mon <= 0.001 || _pflActiveSlot >= 0) return 0.0f;
+                double audMusic = (GetSelectedMixMode() != MixMode.MicOnly && musicSlider > 0.001) ? effMusic : 1.0;
+                double followPfl = (ChkMonitorFollowDuck.IsChecked == true && ChkDucking.IsChecked == true && GetSelectedMixMode() == MixMode.MicAndMusic)
+                    ? Math.Max(0.0, Math.Min(1.0, duckGain))
+                    : 1.0;
+                return (float)Math.Max(0.0004, Math.Min(1.0, (mon * mon) * audMusic * followPfl));
+            }
 
             if (GetSelectedMixMode() == MixMode.MicOnly || musicSlider <= 0.001)
             {
@@ -7912,6 +8121,7 @@ namespace LiveDeck
             _activeEngineSourceMode = srcMode;
             _activeEngineTargetPid = targetPid;
             SetRunningUi(true, st.SampleRate);
+            AudioEngineNative.MMM_SetLoopbackToAir(_isExtLoopbackPflOnly ? 0 : 1);
             AudioEngineNative.MMM_SetLimiterParams(ChkLimiter.IsChecked == true ? 1 : 0, (float)SldLimiterThresh.Value);
             TakeOverDefaultMicForCable();
             SyncExternalAppVolumeToMonitor();
@@ -8086,6 +8296,7 @@ namespace LiveDeck
             if (PopupPlayHistory == null || BtnPlayHistory == null) return;
             if (BtnPlayHistory.IsChecked == true)
             {
+                CloseExtLoopbackGlassOverlay();
                 if (PopupAudioRouting != null && PopupAudioRouting.IsOpen)
                 {
                     PopupAudioRouting.IsOpen = false;
@@ -10467,6 +10678,19 @@ namespace LiveDeck
             SaveSettings();
         }
 
+        private static readonly SolidColorBrush BrushCoughLitBorder = FreezeBrush(Color.FromRgb(127, 29, 29));
+        private static readonly SolidColorBrush BrushCoughIdleFg = FreezeBrush(Color.FromRgb(30, 41, 59));
+        private static readonly SolidColorBrush BrushCoughIdleIcon = FreezeBrush(Color.FromRgb(185, 28, 28));
+        private static readonly Geometry GeoCoughMicNormal = CreateFrozenGeometry("M 6,1.5 A 2,2 0 0 1 8,3.5 V 6.5 A 2,2 0 0 1 4,6.5 V 3.5 A 2,2 0 0 1 6,1.5 Z M 2.5,6.2 A 3.5,3.5 0 0 0 9.5,6.2 M 6,9.7 V 11.5");
+        private static readonly Geometry GeoCoughMicMuted = CreateFrozenGeometry("M 1.5,1.5 L 10.5,10.5 M 6,1.5 A 2,2 0 0 1 8,3.5 V 6 M 4,4 V 6.5 A 2,2 0 0 0 6,8.5 A 2,2 0 0 0 7.2,8.1 M 2.5,6.2 A 3.5,3.5 0 0 0 8.2,9 M 6,9.7 V 11.5");
+
+        private static Geometry CreateFrozenGeometry(string pathData)
+        {
+            var g = Geometry.Parse(pathData);
+            g.Freeze();
+            return g;
+        }
+
         private void BtnCoughMute_PreviewMouseDown(object sender, MouseButtonEventArgs e)
         {
             _isCoughMuted = true;
@@ -10475,7 +10699,7 @@ namespace LiveDeck
             {
                 BtnCoughMute.CaptureMouse();
                 BtnCoughMute.Background = BrushLampStopLitBg;
-                BtnCoughMute.BorderBrush = FreezeBrush(Color.FromRgb(127, 29, 29));
+                BtnCoughMute.BorderBrush = BrushCoughLitBorder;
                 ConsoleLamp.SetGlowBrush(BtnCoughMute, BrushLampRedGlow);
                 ConsoleLamp.SetGlowOpacity(BtnCoughMute, 0.72);
             }
@@ -10487,7 +10711,7 @@ namespace LiveDeck
             if (CoughMuteLed != null) CoughMuteLed.Fill = Brushes.White;
             if (IconCoughMute != null)
             {
-                IconCoughMute.Data = Geometry.Parse("M 1.5,1.5 L 10.5,10.5 M 6,1.5 A 2,2 0 0 1 8,3.5 V 6 M 4,4 V 6.5 A 2,2 0 0 0 6,8.5 A 2,2 0 0 0 7.2,8.1 M 2.5,6.2 A 3.5,3.5 0 0 0 8.2,9 M 6,9.7 V 11.5");
+                IconCoughMute.Data = GeoCoughMicMuted;
                 IconCoughMute.Stroke = Brushes.White;
             }
             TxtFooterStatus.Text = "咳嗽键生效：麦克风已静音（观众与耳返均听不到，且不触发闪避，松开恢复）";
@@ -10528,13 +10752,13 @@ namespace LiveDeck
             if (TxtCoughMute != null)
             {
                 TxtCoughMute.Text = "咳嗽键 (按住静音)";
-                TxtCoughMute.Foreground = FreezeBrush(Color.FromRgb(30, 41, 59));
+                TxtCoughMute.Foreground = BrushCoughIdleFg;
             }
             if (CoughMuteLed != null) CoughMuteLed.Fill = BrushClipActive;
             if (IconCoughMute != null)
             {
-                IconCoughMute.Data = Geometry.Parse("M 6,1.5 A 2,2 0 0 1 8,3.5 V 6.5 A 2,2 0 0 1 4,6.5 V 3.5 A 2,2 0 0 1 6,1.5 Z M 2.5,6.2 A 3.5,3.5 0 0 0 9.5,6.2 M 6,9.7 V 11.5");
-                IconCoughMute.Stroke = FreezeBrush(Color.FromRgb(185, 28, 28));
+                IconCoughMute.Data = GeoCoughMicNormal;
+                IconCoughMute.Stroke = BrushCoughIdleIcon;
             }
             if (BtnCoughMute != null)
             {
@@ -10706,7 +10930,13 @@ namespace LiveDeck
         {
             if (_isInitializing) return;
             bool enabled = ChkExternalLoopback.IsChecked == true;
+            if (!enabled)
+            {
+                _isExtLoopbackPflOnly = false;
+                AudioEngineNative.MMM_SetLoopbackToAir(1);
+            }
             SyncExternalLoopbackHostMode(autoOpenGlass: enabled);
+            UpdateExtLoopbackPflVisual();
             HotSwapMusicSourceIfRunning();
             SyncExternalAppVolumeToMonitor();
             UpdateSignalFlowDisplay();
